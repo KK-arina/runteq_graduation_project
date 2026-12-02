@@ -215,4 +215,51 @@ class WeeklyReportJobTest < ActiveSupport::TestCase
       end
     end
   end
+
+  # ============================================================
+  # テスト 8: 予約ドメイン宛てで止められたメールは「成功」ではなく「スキップ」と数える
+  # ============================================================
+  #
+  # 【インターセプターをこのテストの中だけ登録する理由】
+  #   ReservedDomainInterceptor は本番でだけ登録している（テスト環境では登録されていない）。
+  #   本番と同じ動きを確かめるため、ここでだけ登録し、ensure で必ず外す。
+  #   外し忘れると、example.com 宛てに送るほかのテストが失敗するようになる。
+  #
+  # 【ログを StringIO に書き出す理由】
+  #   ジョブは件数をログにだけ出すため、ログの文字列を受け取って中身を確かめる。
+  test "予約ドメイン宛てで送信を止めたメールは、スキップとして数えられる" do
+    ActionMailer::Base.register_interceptor(ReservedDomainInterceptor)
+    original_logger = Rails.logger
+    log_output = StringIO.new
+    Rails.logger = ActiveSupport::Logger.new(log_output)
+
+    # @target_user（target@example.com）は予約ドメインなので、送信が止められる
+    assert_emails 0 do
+      WeeklyReportJob.new.perform
+    end
+
+    assert_includes log_output.string, "成功=0, スキップ=1, 失敗=0"
+    assert_includes log_output.string, "送信スキップ（予約ドメイン宛てなど）: user_id=#{@target_user.id}"
+  ensure
+    Rails.logger = original_logger
+    ActionMailer::Base.unregister_interceptor(ReservedDomainInterceptor)
+  end
+
+  # ============================================================
+  # テスト 9: send_report_to は、送ったら :sent、止められたら :skipped を返す
+  # ============================================================
+  test "send_report_to は送信したかどうかを :sent / :skipped で返す" do
+    job = WeeklyReportJob.new
+    week_start = Date.new(2026, 11, 23)
+    week_end   = Date.new(2026, 11, 29)
+
+    # インターセプターなし（テスト環境の通常の状態）では送られる
+    assert_equal :sent, job.send(:send_report_to, @target_user, week_start, week_end)
+
+    # インターセプターあり（本番と同じ状態）では example.com 宛ては止められる
+    ActionMailer::Base.register_interceptor(ReservedDomainInterceptor)
+    assert_equal :skipped, job.send(:send_report_to, @target_user, week_start, week_end)
+  ensure
+    ActionMailer::Base.unregister_interceptor(ReservedDomainInterceptor)
+  end
 end

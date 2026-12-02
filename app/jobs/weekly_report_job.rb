@@ -94,13 +94,22 @@ class WeeklyReportJob < ApplicationJob
     #   次のユーザーの処理を続けられるようにするため。
     #   begin ~ rescue をループの外に置くと、1人失敗した時点で
     #   残り全員へのメール送信が中断されてしまう。
-    sent_count   = 0
-    failed_count = 0
+    # sent_count    : 実際に送ったメールの数
+    # skipped_count : 予約ドメイン宛てなどで、送信を止めたメールの数（エラーではない）
+    # failed_count  : エラーで送れなかったメールの数
+    sent_count    = 0
+    skipped_count = 0
+    failed_count  = 0
 
     target_users.each do |user|
       begin
-        send_report_to(user, last_week_start, last_week_end)
-        sent_count += 1
+        # send_report_to は、送ったら :sent、止められたら :skipped を返す
+        result = send_report_to(user, last_week_start, last_week_end)
+        if result == :sent
+          sent_count += 1
+        else
+          skipped_count += 1
+        end
       rescue => e
         failed_count += 1
         Rails.logger.error "[WeeklyReportJob] ユーザー ID=#{user.id} への送信失敗: " \
@@ -111,7 +120,7 @@ class WeeklyReportJob < ApplicationJob
     end
 
     Rails.logger.info "[WeeklyReportJob] 週次レポート送信完了: " \
-                      "成功=#{sent_count}, 失敗=#{failed_count}"
+                      "成功=#{sent_count}, スキップ=#{skipped_count}, 失敗=#{failed_count}"
   end
 
   private
@@ -179,9 +188,23 @@ class WeeklyReportJob < ApplicationJob
     #   このジョブ自体が GoodJob の非同期ジョブとして実行されているため
     #   deliver_later を使うと「ジョブの中でジョブを登録する」二重構造になる。
     #   deliver_now で同期送信することでシンプルな処理フローを維持する。
-    WeeklyReportMailer.report(user, reflection, habit_stats).deliver_now
+    #
+    # 【deliver_now の戻り値（message）を受け取る理由】
+    #   deliver_now は、送ったメールの情報（Mail::Message）を返す。
+    #   本番では ReservedDomainInterceptor が example.com などの予約ドメイン宛てのメールを
+    #   送信の直前に止め、その印として message.perform_deliveries を false にする。
+    #   これを見ないと、実際には送っていないメールまで「送信成功」と数えてしまう。
+    message = WeeklyReportMailer.report(user, reflection, habit_stats).deliver_now
+
+    # 送信が止められた（または送らなかった）ときは、成功とは別に「スキップ」として扱う
+    #   エラーではないので例外は出さず、呼び出し元で件数を分けて数えられるよう :skipped を返す
+    unless message.perform_deliveries
+      Rails.logger.info "[WeeklyReportJob] 送信スキップ（予約ドメイン宛てなど）: user_id=#{user.id}"
+      return :skipped
+    end
 
     Rails.logger.info "[WeeklyReportJob] 送信成功: user_id=#{user.id}"
+    :sent
   end
 
   # ==============================================================
