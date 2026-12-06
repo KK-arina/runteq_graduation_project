@@ -597,16 +597,16 @@ JavaScript が無効・Turbo の読み込み失敗時に GET リクエストに�
 
 <br>
 
-### CSS の `transition` は子孫要素の `fixed` を無効化する（#B-5）
+### `transform` などを持つ祖先の中では、`fixed` が画面全体を基準にしない（#B-5）
 
 <br>
 
-CSSの仕様として、`transition` / `transform` / `will-change` プロパティを持つ祖先要素があると<br>
+CSS の仕様では、`transform`・`filter`・`perspective` を持つ祖先要素や、`will-change: transform` の祖先要素があると、<br>
 その子孫の `position: fixed` 要素が「ビューポート全体」ではなく「その祖先要素」を基準に配置される。<br>
-Tailwind の `transition-shadow` クラスもこの罠にはまる。<br>
+`transition` だけでは基準は変わらない（当初は Tailwind の `transition-shadow` が原因と書いていたが、仕様と合わないため直した）。どの祖先が基準になっているかは、DevTools でモーダルの祖先要素の Computed（`transform` など）を見て確かめる。<br>
 `fixed inset-0` のモーダルが正しく全画面を覆わない場合はこの仕様を疑うこと。<br>
 解決策は `content_for :modals` + `yield :modals` でモーダルHTMLを `</body>` 直前に出力し、<br>
-`transition` の影響を受けない場所にDOMを配置すること。<br>
+祖先の影響を受けない場所にDOMを配置すること。<br>
 ```html
 
 
@@ -700,10 +700,10 @@ end
 <br>
 
 Tailwind はビルド時にソースコードを静的解析して「使用するクラス一覧」を生成する。<br>
-`"bg-#{color}"` のような動的生成や `classList.add("hover:scale-110")` のような JS での動的追加は<br>
+`"bg-#{color}"` や JS の `` `bg-${color}-500` `` のように、文字列を組み立てて作るクラスは<br>
 Tailwind のビルド対象として認識されず、本番環境で CSS が当たらないバグになる。<br>
 動的な値（カラーコード・JS で操作するスタイル）はインラインスタイルか `style` 属性を使い、<br>
-`hover:` のような擬似クラスは HTML に直接記述してビルド対象に含めること。<br>
+クラス名は `hover:scale-110` のように完全な文字列のまま書くこと（HTML でも JS でも、完全な文字列ならビルド時に見つかる）。<br>
 ```erb
 <%# ❌ 動的クラス → ビルド対象外 %>
 
@@ -860,8 +860,8 @@ Stimulus のスコープルール: `data-controller` が付いた要素の**子�
 body を差し替えるとき新しい body の `<script>` タグに古いページの nonce が引き継がれず<br>
 `Executing inline script violates CSP` エラーで Turbo Stream の DOM 差し替えがブロックされる。<br>
 Rails 7 + Importmap + Turbo の構成では `nonce_directives = []` として nonce 制御を無効化し、<br>
-`script_src :self, :https, :unsafe_inline` で Importmap のインラインスクリプトを許可するのが現実的な解決策。<br>
-`script_src :self` を維持することで外部ドメインからのスクリプト注入は引き続きブロックされる。
+`script_src :self, :https, :unsafe_inline` で Importmap のインラインスクリプトを許可した（のちに es_module_shims のために `:blob` も追加した。#I-3）。<br>
+ただし `:https` は「HTTPS のサイトならどこからでも読み込んでよい」という意味なので、外部のサイトのスクリプトはブロックされない。`:unsafe_inline` もあるため、この CSP の XSS への守りは弱い。そのことを分かったうえで、Turbo と importmap を動かすために選んだ設定。
 
 <br>
 
@@ -1850,7 +1850,7 @@ catch-all ルート（`match "*path", to: "errors#not_found", via: :all`）が�
 `render_error_page` の `respond_to` に `ico` フォーマットの処理がないと<br>
 `ActionController::UnknownFormat` が発生する。<br>
 「開発環境だから無視してよい」ではなく、エラーログが汚れ、本番でも同様に発生するため必ず修正すること。<br>
-`format.any { head status }` を全ての `respond_to` ブロックの末尾に追加することで解消できる。
+`format.any { head status, content_type: "text/plain" }` を `respond_to` ブロックの末尾に追加することで解消できる（`content_type` がないと、存在しない `.js` の URL で 500 になる。technical-notes 211）。
 
 <br>
 
@@ -2126,7 +2126,7 @@ ActionMailer はデフォルトで `ApplicationHelper` をビューに自動イ�
 <br>
 
 トグルスイッチを実装する際、`peer` チェックボックスの兄弟である `label` の子孫 `span` に<br>
-`peer-checked:` を書いても Tailwind v4 では効かない（直接兄弟要素のみが対象）。<br>
+`peer-checked:` を書いても効かない（対象は `.peer` の後ろの兄弟要素だけで、その中の子孫は対象外）。<br>
 `span` を廃止して `label` 自体に `w-11 h-6 rounded-full bg-gray-200 peer-checked:bg-blue-600`<br>
 などを直接付与することで正常に動作する（#G-3 で発見・修正）。
 
