@@ -1417,7 +1417,7 @@ transaction が完了してから `user_purpose.reload` で最新の DB 状態�
 <br>
 
 `config/cable.yml` の `development: adapter: async` はメモリ内通信のみ対応しており、<br>
-GoodJob のバックグラウンドスレッドからのブロードキャストがブラウザに届かない制限がある。<br>
+別のプロセス（`bin/rails console`・Puma の workers など）からのブロードキャストは届かない（同じプロセスの GoodJob のスレッドからなら、本来は届く）。<br>
 `solid_cable` アダプターに変更することで PostgreSQL をブローカーとして使い、<br>
 プロセスをまたいでも通知を確実に届けられるようになる。<br>
 Redis 不要・既存の PostgreSQL をそのまま使えるため Render 無料プランとも相性が良い。

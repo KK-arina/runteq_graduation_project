@@ -1653,11 +1653,11 @@ gem のバージョンアップで必要なカラムが増えても、<br>
 <br>
 
 `cable.yml` の `adapter: async` は同一プロセスのメモリ内でのみ動作する。<br>
-GoodJob のバックグラウンドスレッドとブラウザの WebSocket は<br>
-同じ Puma プロセス内で動いていても異なるスレッドコンテキストになるため、<br>
-`async` アダプターでは `broadcast` がブラウザに届かないことがある。<br>
-DB アダプター（`solid_cable`）を使うことでプロセス・スレッドをまたいで確実に通知できる。<br>
-本番で Redis を使う場合は開発環境だけ `solid_cable` にするのが費用対効果が高い。
+そのため、別のプロセス（`bin/rails console`・`bin/rails runner`・Puma の workers など）から `broadcast` しても、ブラウザには届かない。<br>
+開発環境は Puma が1プロセス（`WEB_CONCURRENCY` なし）で、GoodJob も `:async` で同じプロセスの中で動くため、ジョブからの `broadcast` は本来 `async` でも届く。<br>
+当初は「スレッドが違うと届かない」と書いていたが、仕組みと合わないため直した。当時届かなかった原因は未確認。<br>
+本番は Puma の workers が2つ（`WEB_CONCURRENCY=2`）でプロセスが分かれるため、`async` では届かない。DB を経由する `solid_cable` なら、プロセスが違っても届く。<br>
+このアプリは、開発・本番とも `solid_cable` を使っていて、Redis は使っていない（`config/cable.yml`）。
 
 <br>
 
