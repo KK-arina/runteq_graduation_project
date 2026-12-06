@@ -122,12 +122,12 @@ Neon・RDS・PlanetScale などのマネージド DB は「DB 作成権限（`CR
 
 <br>
 
-### Puma の `on_worker_boot` は Worker 数が 1 以上のときに必須
+### Puma の `before_worker_boot` は Worker 数が 1 以上のときに必須
 
 <br>
 
 マルチプロセスモード（`WEB_CONCURRENCY >= 1`）では、fork によって DB コネクションが複数 Worker で共有される。<br>
-`on_worker_boot` で `ActiveRecord::Base.establish_connection` を呼ぶことで各 Worker が独立したコネクションを確立し直す。<br>
+`before_worker_boot`（Puma 7 で `on_worker_boot` から名前が変わった。technical-notes 210）で `ActiveRecord::Base.establish_connection` を呼ぶことで各 Worker が独立したコネクションを確立し直す。<br>
 これがないと断続的な「DB コネクションが壊れた」エラーが発生する（特に高負荷時）。
 
 <br>
@@ -162,8 +162,8 @@ Dockerfile は `COPY Gemfile Gemfile.lock ./` → `bundle install` の順でビ�
 Gemfile を変更した場合は以下の手順が必要。<br>
 
 ```bash
-# ① ローカルで bundle install を実行して Gemfile.lock を更新する
-bundle install
+# ① コンテナの中で bundle install を実行して Gemfile.lock を更新する
+docker compose exec web bundle install
 
 # ② Gemfile.lock が更新されたことを確認する
 grep "gem名" Gemfile.lock
@@ -177,7 +177,8 @@ docker compose up -d
 <br>
 
 `bundle install` → `docker compose up -d`（再起動のみ）では gem が反映されない。<br>
-必ず `docker compose build --no-cache` でイメージを再ビルドすること。
+必ず `docker compose build --no-cache` でイメージを再ビルドすること。<br>
+ビルドが `parent snapshot … does not exist` で失敗したときは、ビルド用のキャッシュが壊れている。`docker builder prune -f` で消してから作り直す（DB のボリュームは消えない。technical-notes 228）。
 
 <br>
 
