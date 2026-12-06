@@ -4587,3 +4587,39 @@ Ruby の `split("@", 2).last` は、`@` がないと値全体を返すため、`
 ヘッダーに、管理者（`current_user.admin?`）にだけ「管理画面」のリンクを表示した。ほかの利用者には表示しないので、管理画面があることは今までどおり知られない。`admin?` は環境変数と比べるだけなので、DB への問い合わせは増えない。<br>
 リンクを足すときに、ヘッダーの「ダッシュボード」と下部のナビの「ホーム」が、管理画面でも「今のページ」（`aria-current="page"`・青い文字）になっていることに気づいた。`controller_name` は名前空間を外した名前を返すため、`Admin::DashboardsController` でも `"dashboards"` になる。<br>
 `controller_path`（`"dashboards"` と `"admin/dashboards"` を区別できる）で判定するように直し、管理画面のリンクは `controller_path.start_with?("admin/")` で判定する。テストは `test/integration/admin_nav_link_test.rb`。
+
+<br>
+
+### 226. 予約ドメイン宛てで止めたメールを「スキップ」として数える（週次レポート）
+
+<br>
+
+`ReservedDomainInterceptor` がメールを止めても例外は出ないため、`WeeklyReportJob` は止めた分まで「成功」に数えていた。<br>
+`deliver_now` は、送信に使った `Mail::Message` を返す。インターセプターが送信を止めたときは、その `perform_deliveries` が `false` になる。`send_report_to` でこの値を確かめて `:skipped` を返すようにし、完了のログを「成功・スキップ・失敗」の3つに分けた。<br>
+テストでは、そのテストの間だけインターセプターを登録し（`ensure` で解除）、`StringIO` でログを受け取って「成功=0, スキップ=1, 失敗=0」になることを確かめる。
+
+<br>
+
+### 227. gem の脆弱性への対応（websocket-driver・addressable・rack）
+
+<br>
+
+bundle-audit と Dependabot のアラートに対応した。更新の前に、その gem をどの gem が使っているかを `Gemfile.lock` でたどり、確認する範囲を決めた。<br>
+- websocket-driver：Action Cable（Turbo Stream のリアルタイム更新）が使う。更新後に、DevTools で `/cable` が 101 になることと、本番のログに `Successfully upgraded to WebSocket` が出ることを確かめた。<br>
+- addressable：capybara と launchy が使う、開発・テスト専用の gem。本番には入らないので、テストと CI で確かめた（2.10.0）。<br>
+- rack：Rails の土台で、本番のすべてのリクエストが通る。3.2.9 に上げ（Dependabot #128〜#132）、ログイン・習慣の記録・CSV のエクスポート・Google / LINE ログインまで確かめた。<br>
+`bundle update <gem> --conservative` を使い、名前を挙げた gem 以外は変えない。アラートの画面の「Patched version」で、どの版にすれば直るかを確かめてから上げる。<br>
+Dependabot のアラートは、修正を main にマージしたあと GitHub が調べ直すと、自動で閉じる。バージョン更新の PR を止めていても（paused）、アラートは届く。
+
+<br>
+
+### 228. oauth2 を 2.1.0 に上げたつもりが 2.0.10 に下がっていた（Gemfile に下限を書く）
+
+<br>
+
+oauth2 2.0.x には、リダイレクトのときに OAuth の認証情報が別のサイトへ漏れる脆弱性がある（GHSA-h4fh-g8xf-8255、Critical、2.1.0 で修正）。Google / LINE ログインの omniauth-oauth2 が、内部でこの gem を使っている。<br>
+`bundle update` で oauth2 と一緒に hashie も更新対象にしたところ、Bundler は「oauth2 version regressed」と1行表示しただけで、oauth2 を 2.0.25 から 2.0.10（別の High の脆弱性がある版）に下げた。<br>
+原因は次のとおり。Bundler は hashie を最新の 6.0.0 にすることを優先した。oauth2 2.1.0 が必要とする snaky_hash 2.0.9 は、hashie 6.0.0 と組み合わせられない。そのため、Bundler は古い oauth2 を選んだ。<br>
+`/tmp` に Gemfile をコピーし、`gem "oauth2", ">= 2.1.0"` を足して解決だけを試すと、hashie 5.2.0 で 2.1.0 になった。そこで、本物の Gemfile にも下限だけを書き（上限は付けない）、`bundle lock --conservative --update oauth2 anonymous_loader auth-sanitizer snaky_hash version_gem hashie` で Gemfile.lock を作り直した。変わったのは、この6つの gem と DEPENDENCIES の1行だけ。<br>
+直接は使っていない gem でも、修正版より古いものを使わせたくないときは、Gemfile に下限を書く。次に `bundle update` したときに、Bundler が勝手に古い版へ下げるのも防げる。<br>
+`docker compose build` が `failed to prepare extraction snapshot … parent snapshot … does not exist` で失敗するのは、ビルド用のキャッシュが壊れているとき。`docker builder prune -f` で消してから作り直すと直った（DB のボリュームは消えない）。
