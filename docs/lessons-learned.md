@@ -621,21 +621,23 @@ CSS の仕様では、`transform`・`filter`・`perspective` を持つ祖先要�
 
 <br>
 
-### Tailwind の `hidden`（`!important`）は `style.display` で上書きできない（#B-5）
+### モーダルの表示・非表示は、`style.display` だけで切り替える（#B-5）
 
 <br>
 
-Tailwind の `hidden` クラスは `display: none !important` を適用するため、<br>
-JS で `classList.remove("hidden")` 後に `style.display = "flex"` を設定しても<br>
-`!important` が勝ってしまい `flex` が適用されない。<br>
-モーダルの初期状態を `style="display: none;"` にして Tailwind の `hidden` を使わないか、<br>
-または `style.display` を直接制御することで解消できる。<br>
+当初は「Tailwind の `hidden` は `display: none !important` なので、`style.display = "flex"` で上書きできない」と書いていた。<br>
+2026年12月にビルドされた CSS（`app/assets/builds/tailwind.css`）を確かめると `.hidden{display:none}` で、`!important` は付いていなかった。<br>
+インラインの `style` はクラスより優先されるので、`classList.remove("hidden")` のあとに `style.display = "flex"` を設定すれば、`flex` は効く。当時 `flex` にならなかった原因は別にあった（未確認）。<br>
+それでも、クラスと `style` の2つで表示を切り替えると、どちらが効いているのかが分かりにくい。初期状態を `style="display: none;"` にして、開閉は `style.display` だけで行う形にそろえた。<br>
+
 ```html
+<!-- 初期状態は style で隠す（hidden クラスは使わない） -->
+<div id="task-modal-1" style="display: none;" class="fixed inset-0 ...">
+  ...
+</div>
 
-
-
-
-
+<!-- 開くとき: modal.style.display = "flex" -->
+<!-- 閉じるとき: modal.style.display = "none" -->
 ```
 
 <br>
