@@ -978,18 +978,18 @@ Turbo のイベント処理で DOM の整合性が崩れ、モーダルの表示
 <br>
 
 ```html
-
-    の外 -->
-
+<!-- ❌ id="flash-area" が2つある -->
+<div id="flash-area"></div>   <!-- <main> の外 -->
+<main>
+  <div id="flash-area"></div> <!-- <main> の中 -->
   <%= yield %>
-     の中 -->
+</main>
 
-
-
-
+<!-- ✅ id="flash-area" は1つだけにする -->
+<div id="flash-area"></div>
+<main>
   <%= yield %>
-  
-
+</main>
 ```
 
 <br>
@@ -2360,11 +2360,15 @@ Turbo Stream の `replace` / `update` の対象は DOM 上の id で識別され
 Turbo Stream の更新対象として認識できるようになった。<br>
 
 ```html
+<!-- ❌ ループの中に直書きで id がない → Turbo Stream の更新対象にできない -->
+<div class="...">
+  ...
+</div>
 
-...
-
-
-...
+<!-- ✅ _habit_stat_row.html.erb に切り出し、いちばん外側に id を付ける -->
+<div id="dashboard_habit_stat_<%= habit.id %>" class="...">
+  ...
+</div>
 ```
 
 <br>
@@ -2542,18 +2546,22 @@ end
 ボタン内にカスタムコンテンツが必要な場合は `form_tag` + `<button type="submit">` で代替する。<br>
 
 ```erb
-<%# ❌ button_to のブロック形式 → 無限ループ %>
+<%# ❌ button_to のブロック形式 → 当時は無限ループになった %>
 <%= button_to auth_google_oauth2_path do %>
-   Google でログイン
+  Google でログイン
 <% end %>
 
 <%# ✅ form_tag + button 方式 %>
 <%= form_tag(auth_google_oauth2_path, method: :post) do %>
-  
-     Google でログイン
-  
+  <button type="submit" class="...">
+    Google でログイン
+  </button>
 <% end %>
 ```
+
+<br>
+
+（2026年12月 追記）Rails の公式ドキュメントでは、`button_to` はブロックを受け付ける。このアプリでも、CSV のエクスポートのボタン（125）でブロック形式を使っていて、問題なく動いている。当時の無限ループには別の原因があった可能性が高く、「ブロック形式そのものが原因」という結論は確かではない。
 
 <br>
 
@@ -3086,14 +3094,15 @@ Tailwind v4 の `peer-checked:` は `:is(:where(.peer):checked ~ *)` という C
 トグルスイッチを実装する際は、`span` を廃止して `label` 自体に全クラスを付与することで解消できる。<br>
 
 ```html
+<!-- ❌ span は .peer の兄弟ではなく label の子孫なので、peer-checked: が効かない -->
+<input type="checkbox" id="toggle" class="sr-only peer">
+<label for="toggle">
+  <span class="w-11 h-6 rounded-full bg-gray-200 peer-checked:bg-blue-600"></span>
+</label>
 
-
-  
-
-
-
-
-
+<!-- ✅ label は .peer の後ろの兄弟なので、label 自体にクラスを付ける -->
+<input type="checkbox" id="toggle" class="sr-only peer">
+<label for="toggle" class="w-11 h-6 rounded-full bg-gray-200 peer-checked:bg-blue-600"></label>
 ```
 
 <br>
@@ -3640,12 +3649,13 @@ CSS Grid は各セルを「最も高いセル」に合わせる仕様がある�
 アイコン・タイトル・説明文が縦中央揃えになり、3カードが常に同一高さで表示される。<br>
 
 ```html
-
-
-  
+<!-- label に h-full を付けて、グリッドのセルの高さいっぱいに広げる -->
+<label class="h-full ...">
+  <input type="radio" class="sr-only" ...>
+  <div class="h-full flex flex-col items-center justify-center ...">
     アイコン / タイトル / 説明文
-  
-
+  </div>
+</label>
 ```
 
 <br>

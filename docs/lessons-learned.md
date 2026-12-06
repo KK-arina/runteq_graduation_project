@@ -608,14 +608,14 @@ CSS の仕様では、`transform`・`filter`・`perspective` を持つ祖先要�
 解決策は `content_for :modals` + `yield :modals` でモーダルHTMLを `</body>` 直前に出力し、<br>
 祖先の影響を受けない場所にDOMを配置すること。<br>
 ```html
+<!-- ❌ transform などを持つ祖先の中に置くと、fixed がその祖先を基準にする -->
+<div class="...">  <!-- transform などを持つ祖先 -->
+  <div class="fixed inset-0 ...">モーダル</div>
+</div>
 
-
-  モーダル  
-
-
-<!-- ✅ content_for で  直前に出力 → transition の影響を受けない -->
+<!-- ✅ content_for で </body> 直前に出力 → 祖先の影響を受けない -->
 <% content_for :modals do %>
-  モーダル  
+  <div class="fixed inset-0 ...">モーダル</div>
 <% end %>
 ```
 
@@ -706,10 +706,10 @@ Tailwind のビルド対象として認識されず、本番環境で CSS が当
 クラス名は `hover:scale-110` のように完全な文字列のまま書くこと（HTML でも JS でも、完全な文字列ならビルド時に見つかる）。<br>
 ```erb
 <%# ❌ 動的クラス → ビルド対象外 %>
-
+<div class="bg-<%= color %>-500"></div>
 
 <%# ✅ インラインスタイル → 動的カラーコードを安全に適用 %>
-
+<div style="background-color: <%= color_hex %>;"></div>
 ```
 
 <br>
@@ -841,13 +841,19 @@ JS 側では「差し替えを依頼する」だけに留め、結果の反映�
 Stimulus のスコープルール: `data-controller` が付いた要素の**子孫要素のみ**がターゲットとして認識される。<br>
 メモエリアとチェック行を同じスコープに入れるには、両方を含む最外側の要素に `data-controller` を移動する。<br>
 ```html
-
-  
+<!-- ❌ memoArea が data-controller の外にある → Missing target element -->
+<div data-controller="habit-record">
   チェック行（💬ボタン含む）
-  
-
-  
+</div>
+<div data-habit-record-target="memoArea">
   メモエリア（memoArea ターゲット）
+</div>
+
+<!-- ✅ 両方を含むいちばん外側の要素に data-controller を付ける -->
+<div data-controller="habit-record">
+  <div>チェック行（💬ボタン含む）</div>
+  <div data-habit-record-target="memoArea">メモエリア（memoArea ターゲット）</div>
+</div>
 ```
 
 <br>
@@ -1451,10 +1457,10 @@ Tailwind のビルド時静的解析で検出されず、CSS が生成されな�
 `style="background-color: <%= rate_hex_color(rate) %>"` のようにインラインスタイルで指定すること。<br>
 ```erb
 <%# ❌ 動的クラス → ビルド対象外 %>
-
+<div class="bg-<%= rate_color(rate) %>-500"></div>
 
 <%# ✅ インラインスタイル → 動的カラーコードを安全に適用 %>
-
+<div style="background-color: <%= rate_hex_color(rate) %>"></div>
 ```
 
 <br>
