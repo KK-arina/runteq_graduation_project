@@ -76,7 +76,7 @@ AI 分析テーブルに `UNIQUE(weekly_reflection_id)` のみ設定すると、
 
 パスワードリセットトークンを平文で DB に保存すると、DB 漏洩時に全ユーザーのリセット URL が復元される。<br>
 `SecureRandom.hex(32)` で生成した平文トークンをメール URL に含め、<br>
-DB には `Digest::SHA256.hexdigest(token)` のみを保存する Devise 方式が安全。<br>
+DB には BCrypt のハッシュ（`BCrypt::Password.create(token)`）だけを保存する（technical-notes 107）。DB が漏れても、ハッシュからリセット URL を作り直せない。<br>
 後から変更すると既存トークンが全て無効になるため、最初から実装すること。
 
 <br>
@@ -230,7 +230,7 @@ curl -X POST https://api.resend.com/emails \
   -H "Authorization: Bearer ${RESEND_API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{
-    "from": "HabitFlow ",
+    "from": "HabitFlow <no-reply@mail.habitflow-arina.com>",
     "to": ["your_email@example.com"],
     "subject": "テスト",
     "text": "テスト送信"

@@ -3011,7 +3011,7 @@ end
 またメイラー内で `default_url_options[:host]` を参照すると<br>
 `ActionMailer::Base#default_url_options`（インスタンスメソッド）と混同するリスクがあるため、<br>
 `Rails.application.config.action_mailer.default_url_options` を明示的に参照することで<br>
-環境ごとの設定値（`habitflow.onrender.com` 等）を確実に取得できる。
+環境ごとの設定値（本番は環境変数 `APP_HOST`。未設定なら `habitflow-web.onrender.com`）を確実に取得できる。
 
 <br>
 
