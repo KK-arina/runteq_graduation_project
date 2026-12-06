@@ -521,3 +521,12 @@ gem "solid_cache", "~> 1.0"
 #   1.2.0 が 2025年11月の最新安定版。
 #   ~> 1.2 は「1.2.x の最新パッチ」を許可し、2.0 への破壊的変更を防ぐ。
 gem "omniauth-line-v2_1", "~> 1.2"
+
+# oauth2: Google / LINE ログイン（omniauth-oauth2）が内部で使う gem
+# 【Gemfile に直接書く理由】
+#   oauth2 2.0.x には、リダイレクトのときに OAuth の認証情報が別のサイトへ漏れる脆弱性がある
+#   （GHSA-h4fh-g8xf-8255：Critical。2.1.0 で修正）。
+#   最低バージョンを書いておかないと、bundle update のときに Bundler が
+#   部品（hashie など）を優先して、oauth2 を脆弱な古いバージョンへ下げてしまうことがあった。
+#   上限は付けず、修正版より古いものを使わないことだけを保証する。
+gem "oauth2", ">= 2.1.0"
