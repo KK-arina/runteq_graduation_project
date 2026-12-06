@@ -1593,7 +1593,7 @@ gem が存在しない → ビルド失敗というシンプルなエラーよ�
 `model_name` は ActiveRecord が内部で使用している予約済みメソッド名。<br>
 テーブルに `model_name` カラムがあると `ActiveRecord::DangerousAttributeError` が発生し、<br>
 モデルが全く使えなくなる。<br>
-カラム名を設計するときは `bin/rails db:check_reserved_words` で予約語チェックを行う習慣をつけること。<br>
+カラム名を決めるときは、`bin/rails runner 'p ActiveRecord::Base.dangerous_attribute_method?(:カラム名)'` で確かめる（`true` なら使えない名前。`db:check_reserved_words` というタスクは Rails にない）。<br>
 主な予約語: `type`（STI）/ `model_name` / `hash` / `class` / `id` / `errors`
 
 <br>
