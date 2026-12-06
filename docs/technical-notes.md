@@ -304,7 +304,7 @@ Render の Free プランでは Worker が利用できないため、以下の�
 | 項目 | 内容 |
 |:---|:---|
 | `execution_mode` | `:async`（Webプロセス内でバックグラウンド処理を実行） |
-| `max_threads` | `2`（Freeプランのリソース制約に合わせて制限） |
+| `max_threads` | `3`（Freeプランのリソース制約に合わせて制限。本番のログの `max_threads=3` で確認） |
 | ジョブの永続化 | PostgreSQL（Neon）に保存されるため再起動後も消えない |
 
 <br>
@@ -331,8 +331,8 @@ config.good_job.execution_mode = :external  # :async から変更
 
 <br>
 
-render.yaml に以下の Worker 設定を追加することで<br>
-自動的に habitflow-worker が作成されます。
+あわせて Render に Background Worker（有料）を作り、`bundle exec good_job start` でジョブを実行する。<br>
+render.yaml にも Worker の定義を足す（今の render.yaml は Web サービスだけ。technical-notes 224）。
 
 <br>
 
@@ -516,6 +516,7 @@ records_map = habit_records
 Habit.active
   .includes(:habit_excluded_days)   # excluded_day_numbers の N+1 防止
   .includes(user: :user_setting)    # on_rest_mode? の N+1 防止
+  .reorder(nil)                     # active の order を外す（find_each は ID 順でしか取り出さない。211）
   .find_each { |habit| habit.calculate_streak!(reference_date) }
 ```
 
@@ -1987,12 +1988,13 @@ catch-all ルートにマッチした際に `ActionController::UnknownFormat` �
 
 ```ruby
 def render_error_page(template, status)
+  return if performed?  # 211 で追加：すでにレスポンスを返していたら、二重に返さない
   respond_to do |format|
     format.turbo_stream { head status }
     format.html { render template: template, layout: "application", status: status }
     format.json { render json: { error: status.to_s }, status: status }
     # ✅ ico / xml / png 等の未知フォーマット → ボディなしでステータスのみ返す
-    format.any { head status }
+    format.any { head status, content_type: "text/plain" }  # 211 で content_type を追加（500 になるのを防ぐ）
   end
 end
 ```
