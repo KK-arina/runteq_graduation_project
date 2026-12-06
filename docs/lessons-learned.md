@@ -76,7 +76,7 @@ AI 分析テーブルに `UNIQUE(weekly_reflection_id)` のみ設定すると、
 
 パスワードリセットトークンを平文で DB に保存すると、DB 漏洩時に全ユーザーのリセット URL が復元される。<br>
 `SecureRandom.hex(32)` で生成した平文トークンをメール URL に含め、<br>
-DB には `Digest::SHA256.hexdigest(token)` のみを保存する Devise 方式が安全。<br>
+DB には BCrypt のハッシュ（`BCrypt::Password.create(token)`）だけを保存する（technical-notes 107）。DB が漏れても、ハッシュからリセット URL を作り直せない。<br>
 後から変更すると既存トークンが全て無効になるため、最初から実装すること。
 
 <br>
@@ -122,12 +122,12 @@ Neon・RDS・PlanetScale などのマネージド DB は「DB 作成権限（`CR
 
 <br>
 
-### Puma の `on_worker_boot` は Worker 数が 1 以上のときに必須
+### Puma の `before_worker_boot` は Worker 数が 1 以上のときに必須
 
 <br>
 
 マルチプロセスモード（`WEB_CONCURRENCY >= 1`）では、fork によって DB コネクションが複数 Worker で共有される。<br>
-`on_worker_boot` で `ActiveRecord::Base.establish_connection` を呼ぶことで各 Worker が独立したコネクションを確立し直す。<br>
+`before_worker_boot`（Puma 7 で `on_worker_boot` から名前が変わった。technical-notes 210）で `ActiveRecord::Base.establish_connection` を呼ぶことで各 Worker が独立したコネクションを確立し直す。<br>
 これがないと断続的な「DB コネクションが壊れた」エラーが発生する（特に高負荷時）。
 
 <br>
@@ -162,8 +162,8 @@ Dockerfile は `COPY Gemfile Gemfile.lock ./` → `bundle install` の順でビ�
 Gemfile を変更した場合は以下の手順が必要。<br>
 
 ```bash
-# ① ローカルで bundle install を実行して Gemfile.lock を更新する
-bundle install
+# ① コンテナの中で bundle install を実行して Gemfile.lock を更新する
+docker compose exec web bundle install
 
 # ② Gemfile.lock が更新されたことを確認する
 grep "gem名" Gemfile.lock
@@ -177,7 +177,8 @@ docker compose up -d
 <br>
 
 `bundle install` → `docker compose up -d`（再起動のみ）では gem が反映されない。<br>
-必ず `docker compose build --no-cache` でイメージを再ビルドすること。
+必ず `docker compose build --no-cache` でイメージを再ビルドすること。<br>
+ビルドが `parent snapshot … does not exist` で失敗したときは、ビルド用のキャッシュが壊れている。`docker builder prune -f` で消してから作り直す（DB のボリュームは消えない。technical-notes 228）。
 
 <br>
 
@@ -229,7 +230,7 @@ curl -X POST https://api.resend.com/emails \
   -H "Authorization: Bearer ${RESEND_API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{
-    "from": "HabitFlow ",
+    "from": "HabitFlow <no-reply@mail.habitflow-arina.com>",
     "to": ["your_email@example.com"],
     "subject": "テスト",
     "text": "テスト送信"
@@ -596,45 +597,47 @@ JavaScript が無効・Turbo の読み込み失敗時に GET リクエストに�
 
 <br>
 
-### CSS の `transition` は子孫要素の `fixed` を無効化する（#B-5）
+### `transform` などを持つ祖先の中では、`fixed` が画面全体を基準にしない（#B-5）
 
 <br>
 
-CSSの仕様として、`transition` / `transform` / `will-change` プロパティを持つ祖先要素があると<br>
+CSS の仕様では、`transform`・`filter`・`perspective` を持つ祖先要素や、`will-change: transform` の祖先要素があると、<br>
 その子孫の `position: fixed` 要素が「ビューポート全体」ではなく「その祖先要素」を基準に配置される。<br>
-Tailwind の `transition-shadow` クラスもこの罠にはまる。<br>
+`transition` だけでは基準は変わらない（当初は Tailwind の `transition-shadow` が原因と書いていたが、仕様と合わないため直した）。どの祖先が基準になっているかは、DevTools でモーダルの祖先要素の Computed（`transform` など）を見て確かめる。<br>
 `fixed inset-0` のモーダルが正しく全画面を覆わない場合はこの仕様を疑うこと。<br>
 解決策は `content_for :modals` + `yield :modals` でモーダルHTMLを `</body>` 直前に出力し、<br>
-`transition` の影響を受けない場所にDOMを配置すること。<br>
+祖先の影響を受けない場所にDOMを配置すること。<br>
 ```html
+<!-- ❌ transform などを持つ祖先の中に置くと、fixed がその祖先を基準にする -->
+<div class="...">  <!-- transform などを持つ祖先 -->
+  <div class="fixed inset-0 ...">モーダル</div>
+</div>
 
-
-  モーダル  
-
-
-<!-- ✅ content_for で  直前に出力 → transition の影響を受けない -->
+<!-- ✅ content_for で </body> 直前に出力 → 祖先の影響を受けない -->
 <% content_for :modals do %>
-  モーダル  
+  <div class="fixed inset-0 ...">モーダル</div>
 <% end %>
 ```
 
 <br>
 
-### Tailwind の `hidden`（`!important`）は `style.display` で上書きできない（#B-5）
+### モーダルの表示・非表示は、`style.display` だけで切り替える（#B-5）
 
 <br>
 
-Tailwind の `hidden` クラスは `display: none !important` を適用するため、<br>
-JS で `classList.remove("hidden")` 後に `style.display = "flex"` を設定しても<br>
-`!important` が勝ってしまい `flex` が適用されない。<br>
-モーダルの初期状態を `style="display: none;"` にして Tailwind の `hidden` を使わないか、<br>
-または `style.display` を直接制御することで解消できる。<br>
+当初は「Tailwind の `hidden` は `display: none !important` なので、`style.display = "flex"` で上書きできない」と書いていた。<br>
+2026年12月にビルドされた CSS（`app/assets/builds/tailwind.css`）を確かめると `.hidden{display:none}` で、`!important` は付いていなかった。<br>
+インラインの `style` はクラスより優先されるので、`classList.remove("hidden")` のあとに `style.display = "flex"` を設定すれば、`flex` は効く。当時 `flex` にならなかった原因は別にあった（未確認）。<br>
+それでも、クラスと `style` の2つで表示を切り替えると、どちらが効いているのかが分かりにくい。初期状態を `style="display: none;"` にして、開閉は `style.display` だけで行う形にそろえた。<br>
+
 ```html
+<!-- 初期状態は style で隠す（hidden クラスは使わない） -->
+<div id="task-modal-1" style="display: none;" class="fixed inset-0 ...">
+  ...
+</div>
 
-
-
-
-
+<!-- 開くとき: modal.style.display = "flex" -->
+<!-- 閉じるとき: modal.style.display = "none" -->
 ```
 
 <br>
@@ -699,16 +702,16 @@ end
 <br>
 
 Tailwind はビルド時にソースコードを静的解析して「使用するクラス一覧」を生成する。<br>
-`"bg-#{color}"` のような動的生成や `classList.add("hover:scale-110")` のような JS での動的追加は<br>
+`"bg-#{color}"` や JS の `` `bg-${color}-500` `` のように、文字列を組み立てて作るクラスは<br>
 Tailwind のビルド対象として認識されず、本番環境で CSS が当たらないバグになる。<br>
 動的な値（カラーコード・JS で操作するスタイル）はインラインスタイルか `style` 属性を使い、<br>
-`hover:` のような擬似クラスは HTML に直接記述してビルド対象に含めること。<br>
+クラス名は `hover:scale-110` のように完全な文字列のまま書くこと（HTML でも JS でも、完全な文字列ならビルド時に見つかる）。<br>
 ```erb
 <%# ❌ 動的クラス → ビルド対象外 %>
-
+<div class="bg-<%= color %>-500"></div>
 
 <%# ✅ インラインスタイル → 動的カラーコードを安全に適用 %>
-
+<div style="background-color: <%= color_hex %>;"></div>
 ```
 
 <br>
@@ -840,13 +843,19 @@ JS 側では「差し替えを依頼する」だけに留め、結果の反映�
 Stimulus のスコープルール: `data-controller` が付いた要素の**子孫要素のみ**がターゲットとして認識される。<br>
 メモエリアとチェック行を同じスコープに入れるには、両方を含む最外側の要素に `data-controller` を移動する。<br>
 ```html
-
-  
+<!-- ❌ memoArea が data-controller の外にある → Missing target element -->
+<div data-controller="habit-record">
   チェック行（💬ボタン含む）
-  
-
-  
+</div>
+<div data-habit-record-target="memoArea">
   メモエリア（memoArea ターゲット）
+</div>
+
+<!-- ✅ 両方を含むいちばん外側の要素に data-controller を付ける -->
+<div data-controller="habit-record">
+  <div>チェック行（💬ボタン含む）</div>
+  <div data-habit-record-target="memoArea">メモエリア（memoArea ターゲット）</div>
+</div>
 ```
 
 <br>
@@ -859,8 +868,8 @@ Stimulus のスコープルール: `data-controller` が付いた要素の**子�
 body を差し替えるとき新しい body の `<script>` タグに古いページの nonce が引き継がれず<br>
 `Executing inline script violates CSP` エラーで Turbo Stream の DOM 差し替えがブロックされる。<br>
 Rails 7 + Importmap + Turbo の構成では `nonce_directives = []` として nonce 制御を無効化し、<br>
-`script_src :self, :https, :unsafe_inline` で Importmap のインラインスクリプトを許可するのが現実的な解決策。<br>
-`script_src :self` を維持することで外部ドメインからのスクリプト注入は引き続きブロックされる。
+`script_src :self, :https, :unsafe_inline` で Importmap のインラインスクリプトを許可した（のちに es_module_shims のために `:blob` も追加した。#I-3）。<br>
+ただし `:https` は「HTTPS のサイトならどこからでも読み込んでよい」という意味なので、外部のサイトのスクリプトはブロックされない。`:unsafe_inline` もあるため、この CSP の XSS への守りは弱い。そのことを分かったうえで、Turbo と importmap を動かすために選んだ設定。
 
 <br>
 
@@ -1450,10 +1459,10 @@ Tailwind のビルド時静的解析で検出されず、CSS が生成されな�
 `style="background-color: <%= rate_hex_color(rate) %>"` のようにインラインスタイルで指定すること。<br>
 ```erb
 <%# ❌ 動的クラス → ビルド対象外 %>
-
+<div class="bg-<%= rate_color(rate) %>-500"></div>
 
 <%# ✅ インラインスタイル → 動的カラーコードを安全に適用 %>
-
+<div style="background-color: <%= rate_hex_color(rate) %>"></div>
 ```
 
 <br>
@@ -1586,7 +1595,7 @@ gem が存在しない → ビルド失敗というシンプルなエラーよ�
 `model_name` は ActiveRecord が内部で使用している予約済みメソッド名。<br>
 テーブルに `model_name` カラムがあると `ActiveRecord::DangerousAttributeError` が発生し、<br>
 モデルが全く使えなくなる。<br>
-カラム名を設計するときは `bin/rails db:check_reserved_words` で予約語チェックを行う習慣をつけること。<br>
+カラム名を決めるときは、`bin/rails runner 'p ActiveRecord::Base.dangerous_attribute_method?(:カラム名)'` で確かめる（`true` なら使えない名前。`db:check_reserved_words` というタスクは Rails にない）。<br>
 主な予約語: `type`（STI）/ `model_name` / `hash` / `class` / `id` / `errors`
 
 <br>
@@ -1644,11 +1653,11 @@ gem のバージョンアップで必要なカラムが増えても、<br>
 <br>
 
 `cable.yml` の `adapter: async` は同一プロセスのメモリ内でのみ動作する。<br>
-GoodJob のバックグラウンドスレッドとブラウザの WebSocket は<br>
-同じ Puma プロセス内で動いていても異なるスレッドコンテキストになるため、<br>
-`async` アダプターでは `broadcast` がブラウザに届かないことがある。<br>
-DB アダプター（`solid_cable`）を使うことでプロセス・スレッドをまたいで確実に通知できる。<br>
-本番で Redis を使う場合は開発環境だけ `solid_cable` にするのが費用対効果が高い。
+そのため、別のプロセス（`bin/rails console`・`bin/rails runner`・Puma の workers など）から `broadcast` しても、ブラウザには届かない。<br>
+開発環境は Puma が1プロセス（`WEB_CONCURRENCY` なし）で、GoodJob も `:async` で同じプロセスの中で動くため、ジョブからの `broadcast` は本来 `async` でも届く。<br>
+当初は「スレッドが違うと届かない」と書いていたが、仕組みと合わないため直した。当時届かなかった原因は未確認。<br>
+本番は Puma の workers が2つ（`WEB_CONCURRENCY=2`）でプロセスが分かれるため、`async` では届かない。DB を経由する `solid_cable` なら、プロセスが違っても届く。<br>
+このアプリは、開発・本番とも `solid_cable` を使っていて、Redis は使っていない（`config/cable.yml`）。
 
 <br>
 
@@ -1849,7 +1858,7 @@ catch-all ルート（`match "*path", to: "errors#not_found", via: :all`）が�
 `render_error_page` の `respond_to` に `ico` フォーマットの処理がないと<br>
 `ActionController::UnknownFormat` が発生する。<br>
 「開発環境だから無視してよい」ではなく、エラーログが汚れ、本番でも同様に発生するため必ず修正すること。<br>
-`format.any { head status }` を全ての `respond_to` ブロックの末尾に追加することで解消できる。
+`format.any { head status, content_type: "text/plain" }` を `respond_to` ブロックの末尾に追加することで解消できる（`content_type` がないと、存在しない `.js` の URL で 500 になる。technical-notes 211）。
 
 <br>
 
@@ -2125,7 +2134,7 @@ ActionMailer はデフォルトで `ApplicationHelper` をビューに自動イ�
 <br>
 
 トグルスイッチを実装する際、`peer` チェックボックスの兄弟である `label` の子孫 `span` に<br>
-`peer-checked:` を書いても Tailwind v4 では効かない（直接兄弟要素のみが対象）。<br>
+`peer-checked:` を書いても効かない（対象は `.peer` の後ろの兄弟要素だけで、その中の子孫は対象外）。<br>
 `span` を廃止して `label` 自体に `w-11 h-6 rounded-full bg-gray-200 peer-checked:bg-blue-600`<br>
 などを直接付与することで正常に動作する（#G-3 で発見・修正）。
 
@@ -2786,3 +2795,21 @@ N+1 を直したあとも、「`SELECT 1` が0回」というテストが失敗�
 
 `SEED_IN_PRODUCTION=true` が残ったままで、起動のたびに seed が走っていた。習慣テンプレートを入れるために一時的に `true` にし、そのまま戻し忘れていた。<br>
 一時的な設定は、「`true` にする → デプロイ → ログで反映を確認 → `false` に戻す」を1つの手順として書いておき、最後まで終えてから作業を閉じる。戻したあとは、新しい起動のログに seed の行がないことで確かめる。
+
+<br>
+
+### 「更新した」ことは、更新後の版を見るまで信じない（oauth2）
+
+<br>
+
+oauth2 を上げるつもりで `bundle update` を実行したのに、Bundler は警告を1行出しただけで、もっと古い版に下げていた。コマンドがエラーなく終わっても、狙った版になったとは限らない。<br>
+更新したら、`git diff Gemfile.lock` で版が上がったこと（下がっていないこと）と、`bundle-audit` が 0 件になったことを確かめてからコミットする。本物で何度もやり直す前に、`/tmp` にコピーして解決だけを試すと、原因を安全に切り分けられる。
+
+<br>
+
+### 脆弱性の対応では、「その gem がどこで動くか」で確認の重さを決める
+
+<br>
+
+同じアラートでも、開発・テストでしか使わない addressable と、本番のすべてのリクエストが通る rack や、ログインの中で使う oauth2 とでは、壊れたときの影響が違う。<br>
+`Gemfile.lock` で、どの gem がその gem を使っているかをたどる。本番で使う gem は、関係する機能（ログイン・WebSocket など）を、手元と本番の両方で実際に動かして確かめる。
