@@ -32,7 +32,13 @@
 default: &default
   adapter: postgresql
   encoding: unicode
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # 【max_connections（1つのプロセスが同時に使えるデータベースの接続の数。Rails 8.1 で pool から名前が変わった）】
+  #   GoodJob の README（Database connections）の async モードの計算式どおり、
+  #   Puma のスレッド数 + 1（LISTEN 用。今は enable_listen_notify = false で使っていないが、計算式どおり余裕として残す）+ 2（cron と実行の管理用）+ GoodJob のスレッド数。
+  #   初期値は config/puma.rb（3）と config/initializers/good_job.rb（2）に合わせている。
+  #   本番は Puma の worker が2つあるので、Neon へは最大でこの2倍の接続になる
+  #   （直接の接続で使える 97 より十分少ない）。
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3).to_i + 1 + 2 + ENV.fetch("GOOD_JOB_THREADS", 2).to_i %>
   # 開発・テスト用の接続情報（Docker Compose の db サービス）。
   # ※ 本番は下の production で url: を使い、これらは URL の値で上書きされるため、
   #    本番の接続には影響しない（開発・テスト専用の既定値）。

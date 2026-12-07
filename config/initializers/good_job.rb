@@ -13,7 +13,24 @@ Rails.application.configure do
   # ============================================================================
   # 同時実行数（スレッド数）の設定
   # ============================================================================
-  config.good_job.max_threads = 3
+  #
+  # 【threads を使う理由】
+  #   GoodJob 4.24 で max_threads は非推奨になり、threads に変わった
+  #   （max_threads のままだと、起動時に DEPRECATION WARNING が出る）。
+  #
+  # 【設定をここ1か所にまとめた理由】
+  #   以前は production.rb にも max_threads = 2 があったが、
+  #   あとから読み込まれるこのファイルの max_threads = 3 で上書きされ、効いていなかった。
+  #
+  # 【2 にする理由】
+  #   本番（Render 無料プラン）は CPU・メモリが少ない。async モードでは
+  #   Puma の各 worker（2つ）の中で GoodJob も動くため、スレッドを増やすと負荷が2倍で効く。
+  #   ジョブは週次レポート・AI 分析・毎日の集計などで数が少なく、2 スレッドで足りる。
+  #
+  # 【GOOD_JOB_THREADS で変えられる】
+  #   環境変数 GOOD_JOB_THREADS があればその値を使う（無ければ 2）。
+  #   config/database.yml の max_connections も同じ値で接続数を計算しているので、変えるときは一緒に効く。
+  config.good_job.threads = Integer(ENV.fetch("GOOD_JOB_THREADS", 2))
 
   # ============================================================================
   # ポーリング間隔の設定
@@ -48,11 +65,13 @@ Rails.application.configure do
   # LISTEN/NOTIFY（新しいジョブの通知）を使うかどうかの設定
   # ============================================================================
   #
-  # 【なぜ無効にするのか】
-  #   本番の DATABASE_URL は Neon の pooler（PgBouncer の transaction モード）経由。
-  #   transaction モードでは接続がトランザクションごとに使い回されるため、
-  #   LISTEN の登録が外れ、Render のログに
+  # 【なぜ無効にしているのか】
+  #   もともとは、本番の DATABASE_URL が Neon の pooler（PgBouncer の transaction モード）経由だったため。
+  #   transaction モードでは LISTEN の登録が外れ、Render のログに
   #   「[GoodJob] Notifier errored: … PQsocket() can't get socket descriptor」が出ていた（7日間で10件）。
+  #   2026-12-08 に本番を Neon の直接の接続（-pooler なし）に変えたので、今は有効にしても動く。
+  #   それでも、下の理由で通知がなくてもジョブは遅れないため、接続を1つ持ち続けないよう無効のままにする。
+  #   有効にするときは、config/database.yml の max_connections に LISTEN 用の +1 がすでに入っている。
   #
   # 【無効にしてもジョブが遅れない理由】
   #   HabitFlow は execution_mode :async で、ジョブの登録と実行が同じ Puma のプロセスの中で行われる。

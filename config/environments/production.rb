@@ -231,22 +231,13 @@ Rails.application.configure do
   config.good_job.execution_mode = :async
 
   # ============================================================
-  # GoodJob 最大スレッド数の制限
+  # GoodJob のスレッド数
   # ============================================================
   #
-  # 【なぜ max_threads を制限するのか】
-  # GoodJob のデフォルトスレッド数は 5。
-  # Render Freeプランは CPU・メモリが限られているため
-  # スレッドを無制限に立てるとアプリ全体が遅くなる・落ちる可能性がある。
-  #
-  # 【2に設定する理由】
-  # Webプロセス: Puma Worker(2) × Thread(3) = 最大6コネクション
-  # GoodJob:     2スレッド × 1コネクション = 最大2コネクション
-  # 合計: 8コネクション → Neon無料プランの上限（10〜20）以内で安全
-  #
-  # 【スレッド数を増やしたい場合】
-  # Neonの接続上限を超えないよう計算してから変更すること
-  config.good_job.max_threads = 2
+  # 本番も含めて、config/initializers/good_job.rb の config.good_job.threads で決める。
+  # 以前はここで max_threads = 2 にしていたが、あとから読み込まれる initializer の
+  # max_threads = 3 で上書きされ、効いていなかった（本番のログも max_threads=3 だった）。
+  # データベースの接続数の計算は、config/database.yml の max_connections に書いている。
 
   # ============================================================
   # Issue #I-6: キャッシュストアの設定（Solid Cache）
