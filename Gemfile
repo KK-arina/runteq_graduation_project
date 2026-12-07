@@ -28,7 +28,7 @@ gem "sprockets-rails"
 # ==================== データベース ====================
 
 # pg: PostgreSQLデータベースへの接続用gem
-# ~> 1.1: バージョン1.1.x系を使用
+# ~> 1.7: 1.7 以上 2.0 未満を使用（2.0 の破壊的な変更は取り込まない）
 gem "pg", "~> 1.7"
 
 # ==================== Webサーバー ====================
@@ -36,7 +36,7 @@ gem "pg", "~> 1.7"
 # Puma: 高性能なRails用Webサーバー
 # ~> 7.0 の意味:
 # 「7.0 以上 8.0 未満」を許可する。
-# ログで Puma 7.1.0 が動作していることが確認できているため 7.x 系に固定する。
+# 本番で Puma 7.2 系が動作していることを確認済みのため、7.x 系に固定する（~> 7.2 = 7.2 以上 8.0 未満）。
 # >= 5.0 では 6系・7系・8系すべてインストール対象になり、
 # メジャーバージョンアップで予期しない挙動変化が起きるリスクがある。
 gem "puma", "~> 7.2"
@@ -124,8 +124,8 @@ gem "omniauth-rails_csrf_protection"
 #   （CVE-2026-63183 / GHSA-m27g-v28p-f9fx）があるため、
 #   ここで下限を指定して、古いバージョンに戻らないようにする。
 #
-# 【~> 2.2 の意味】
-#   「2.2 以上 3.0 未満」を許可する。2.x の修正版は自動で取り込み、
+# 【~> 2.4 の意味】
+#   「2.4 以上 3.0 未満」を許可する。2.x の修正版は自動で取り込み、
 #   3.0 への破壊的な変更は取り込まない。
 gem "omniauth", "~> 2.4"
 
@@ -237,7 +237,7 @@ gem "resend"
 #   最新安定版は 6.6.2（2026年6月9日・MITライセンス・無料）。
 #   ~> 6.6 は「6.6 以上 7.0 未満」を許可し、7.0 への破壊的変更を自動で
 #   取り込まないようにする。必要 Ruby は >= 2.7（本アプリは 3.4.7）、
-#   sentry-rails は railties >= 5.2 依存のため Rails 7.2.3 で問題なく動作する。
+#   sentry-rails は railties >= 5.2 依存のため Rails 8.1 でも問題なく動作する。
 #   ネイティブ拡張を持たない純 Ruby gem なので、Gemfile.lock の
 #   PLATFORMS（x86_64-linux 系）でもビルド不要でインストールできる。
 gem "sentry-ruby", "~> 6.6"
@@ -280,11 +280,10 @@ group :development, :test do
   # ==============================================================================
   #
   # 【なぜ固定するのか】
-  # GoodJob 3.3.x が minitest 6.x を依存関係として引き込む。
-  # Rails 7.2 の test ヘルパーは minitest 5.x を前提としており、
-  # 6.x が入ると run メソッドの引数が変わり
-  # 「wrong number of arguments (given 3, expected 1..2)」エラーが発生する。
-  # ~> 5.1 で 5.x 系の最新版に固定してバージョン競合を防ぐ。
+  # Rails 7.2 の頃、minitest 6.x が入ると、test ヘルパーの run メソッドの引数が合わず
+  # 「wrong number of arguments (given 3, expected 1..2)」エラーが発生した。
+  # Rails 8.1 で 6.x が使えるかはまだ確かめていないため、~> 5.1（5.x 系の最新版）に固定したままにする。
+  # 6.x に上げるときは、.github/dependabot.yml の minitest の ignore も一緒に見直す。
   gem "minitest", "~> 5.1"
 
   gem "bundler-audit", require: false
@@ -480,11 +479,11 @@ gem "solid_cable"
 #   Solid Cache は Rails 8 で標準採用された関係でメジャーバージョンが上がる
 #   可能性があるため、rack-attack や omniauth-line-v2_1 と同じく明示的に固定する。
 #
-# 【Rails 7.2.3 で使えるのか】
-#   solid_cache 1.0.10 の依存は activejob / activerecord / railties が
-#   すべて ">= 7.2"。本アプリは Rails 7.2.3 なので条件を満たす。
-#   Rails 8 では標準バックエンドになるため、将来 Rails 8 へ上げる際も
-#   この gem 行を消すだけで移行できる（設定コードはそのまま使える）。
+# 【Rails 8.1 で使えるのか】
+#   solid_cache の依存は activejob / activerecord / railties が ">= 7.2" のため、
+#   本アプリ（Rails 8.1）でも条件を満たす。
+#   Rails 8 からは新しいアプリでも標準で使われるキャッシュの仕組みだが、
+#   gem としては今も Gemfile に書く必要がある（この行は消さない）。
 #
 # 【参考】https://github.com/rails/solid_cache
 gem "solid_cache", "~> 1.0"
@@ -514,7 +513,7 @@ gem "solid_cache", "~> 1.0"
 #   OmniAuth 2.x に完全対応した公式互換の LINE ストラテジー。
 #   旧 omniauth-line（kazasiki版）は OmniAuth 1.x 向けで廃止済み。
 #   cadenza-tech 社製の omniauth-line-v2_1 が 2025年に新規開発され
-#   最新の OmniAuth 2.x / Rails 7.x 環境で安定稼働する。
+#   OmniAuth 2.x に対応しており、本アプリ（Rails 8.1）の本番でも動作している。
 #   gem 名と require 名が異なる点に注意（require: "omniauth/line_v2_1"）。
 #
 # 【なぜ ~> 1.2 でバージョン固定するのか】
