@@ -48,3 +48,24 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(docker)"
+  # ---- ③ GitHub Actions（CI などのワークフローで使う部品）----
+  #   actions/checkout などの更新や、セキュリティの修正を PR で知らせてもらう。
+  #   directory は "/" のままでよい（Dependabot が .github/workflows を自動で調べる）。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(actions)"
+    # gem と同じく、マイナー・パッチは1つの PR にまとめ、メジャーは1つずつ確かめる
+    groups:
+      actions-safe-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
