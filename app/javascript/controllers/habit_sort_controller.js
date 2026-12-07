@@ -16,6 +16,25 @@
 import { Controller } from "@hotwired/stimulus"
 
 // -------------------------------------------------------------
+// 古い画面（CSRF トークンが古い）からの送信への対応
+// -------------------------------------------------------------
+// 【起きること】
+//   ほかのタブでログインし直すと、この画面が持つ CSRF トークンが古くなる。
+//   サーバーは保存せずに 422 と「X-Stale-Page: true」のヘッダーを返し、
+//   案内（もう一度操作してください）を次の画面に表示する準備をしている。
+//   画面を読み込み直せば、新しいトークンと案内が表示される。
+// 【422 だけで判断しない理由】
+//   入力の誤り（保存できない値）でも 422 が返るため、ヘッダーで見分ける。
+// 【戻り値】読み込み直したときは true
+function reloadIfStalePage(response) {
+  if (response.status === 422 && response.headers.get("X-Stale-Page") === "true") {
+    window.location.reload()
+    return true
+  }
+  return false
+}
+
+// -------------------------------------------------------------
 // SortableJS の読み込み（1回だけ行い、2回目以降は使い回す）
 // -------------------------------------------------------------
 //
@@ -161,6 +180,8 @@ export default class extends Controller {
       body: JSON.stringify({ habit_ids: habitIds })
     })
     .then(response => {
+      // 古い画面からの送信だった場合は、画面を読み込み直す（並び順もサーバーの状態に戻る）
+      if (reloadIfStalePage(response)) return
       if (!response.ok) {
         console.error("並び替えの保存に失敗しました")
       }

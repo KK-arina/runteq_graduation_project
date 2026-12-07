@@ -1,0 +1,5 @@
+# 古い画面（CSRF トークンが古い）からの送信を、保存せずに止めたときの案内
+#   ApplicationController#handle_stale_csrf_token が flash[:warning] に入れる。
+ja:
+  stale_page:
+    retry: "画面が古くなっていたため、操作を保存できませんでした。画面を新しくしたので、もう一度操作してください。"

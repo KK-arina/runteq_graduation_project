@@ -19,6 +19,25 @@
 
 import { Controller } from "@hotwired/stimulus"
 
+// -------------------------------------------------------------
+// 古い画面（CSRF トークンが古い）からの送信への対応
+// -------------------------------------------------------------
+// 【起きること】
+//   ほかのタブでログインし直すと、この画面が持つ CSRF トークンが古くなる。
+//   サーバーは保存せずに 422 と「X-Stale-Page: true」のヘッダーを返し、
+//   案内（もう一度操作してください）を次の画面に表示する準備をしている。
+//   画面を読み込み直せば、新しいトークンと案内が表示される。
+// 【422 だけで判断しない理由】
+//   入力の誤り（保存できない値）でも 422 が返るため、ヘッダーで見分ける。
+// 【戻り値】読み込み直したときは true
+function reloadIfStalePage(response) {
+  if (response.status === 422 && response.headers.get("X-Stale-Page") === "true") {
+    window.location.reload()
+    return true
+  }
+  return false
+}
+
 export default class extends Controller {
   // static values: このコントローラーが受け取るオプション値の定義
   //   dismissUrl    : ✖押下時に閉じた状態を保存するURL（空なら保存しない＝後方互換）
@@ -59,6 +78,9 @@ export default class extends Controller {
       },
       // 同一オリジンのセッションクッキーを送るために必要
       credentials: "same-origin"
+    }).then((response) => {
+      // 古い画面からの送信だった場合は、画面を読み込み直す
+      reloadIfStalePage(response)
     }).catch((error) => {
       // 保存に失敗してもUI上は閉じたまま維持する。
       // （次回リロードで復活する可能性はあるが、致命的ではないためログのみ）

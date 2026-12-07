@@ -28,6 +28,28 @@
 
 import { Controller } from "@hotwired/stimulus"
 
+// -------------------------------------------------------------
+// 古い画面（CSRF トークンが古い）からの送信への対応
+// -------------------------------------------------------------
+// 【起きること】
+//   ほかのタブでログインし直すと、この画面が持つ CSRF トークンが古くなる。
+//   サーバーは保存せずに 422 と「X-Stale-Page: true」のヘッダーを返し、
+//   案内（もう一度操作してください）を次の画面に表示する準備をしている。
+//   画面を読み込み直せば、新しいトークンと案内が表示される。
+// 【422 だけで判断しない理由】
+//   入力の誤り（保存できない値）でも 422 が返るため、ヘッダーで見分ける。
+// 【戻り値】読み込み直したときは true
+function reloadIfStalePage(response) {
+  if (response.status === 422 && response.headers.get("X-Stale-Page") === "true") {
+    window.location.reload()
+    return true
+  }
+  return false
+}
+
+// 古い画面のため読み込み直すときに投げるエラーの目印（ほかの失敗と見分ける）
+const STALE_PAGE_ERROR = "stale-page"
+
 export default class extends Controller {
   // ===========================================================
   // Targets の定義
@@ -194,6 +216,9 @@ export default class extends Controller {
       // 何もしない（UIの更新はサーバーから返ったHTMLが担う）。
 
     } catch (error) {
+      // 古い画面のため読み込み直している最中なので、失敗の案内は出さない
+      if (error.message === STALE_PAGE_ERROR) return
+
       // エラー時のみメモエリアを再度開く
       // エラーの場合は Turbo Stream が差し替えを実行しないため
       // this.memoAreaTarget はまだ有効な要素を指している
@@ -278,6 +303,8 @@ export default class extends Controller {
       clearTimeout(timeoutId)
     }
 
+    // 古い画面からの送信だった場合は、画面を読み込み直す（案内はサーバーが次の画面に出す）
+    if (reloadIfStalePage(response)) throw new Error(STALE_PAGE_ERROR)
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
 
     const responseText = await response.text()
