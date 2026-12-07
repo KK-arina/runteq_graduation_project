@@ -241,7 +241,7 @@ gem "resend"
 #   ネイティブ拡張を持たない純 Ruby gem なので、Gemfile.lock の
 #   PLATFORMS（x86_64-linux 系）でもビルド不要でインストールできる。
 gem "sentry-ruby", "~> 6.6"
-gem "sentry-rails", "~> 6.6"
+gem "sentry-rails", "~> 6.7"
 
 # ==================== パフォーマンス ====================
 
