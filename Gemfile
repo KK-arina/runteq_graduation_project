@@ -240,7 +240,7 @@ gem "resend"
 #   sentry-rails は railties >= 5.2 依存のため Rails 8.1 でも問題なく動作する。
 #   ネイティブ拡張を持たない純 Ruby gem なので、Gemfile.lock の
 #   PLATFORMS（x86_64-linux 系）でもビルド不要でインストールできる。
-gem "sentry-ruby", "~> 6.6"
+gem "sentry-ruby", "~> 6.7"
 gem "sentry-rails", "~> 6.7"
 
 # ==================== パフォーマンス ====================
