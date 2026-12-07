@@ -89,7 +89,7 @@ class SessionsController < ApplicationController
   # 【rescue_from を ApplicationController と重ねて書いてよい理由】
   #   rescue_from は「あとから登録したもの」が優先される。
   #   子クラス（このコントローラー）で登録すると、ApplicationController の
-  #   rescue_from ActionController::InvalidAuthenticityToken（render_422）より先に使われる。
+  #   rescue_from ActionController::InvalidAuthenticityToken（handle_stale_csrf_token）より先に使われる。
   #   ほかのコントローラーには影響しない。
   rescue_from ActionController::InvalidAuthenticityToken, with: :handle_invalid_authenticity_token
 

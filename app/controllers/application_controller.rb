@@ -96,20 +96,32 @@ class ApplicationController < ActionController::Base
   # ============================================================
   # rescue_from: 指定した例外が発生したときに呼び出すメソッドを登録する。
   # 例外がコントローラー内のどこで発生しても、ここで一括して捕まえることができる。
+  #
+  # 【登録する順番が大切（2026-12-06 の本番の不具合で修正）】
+  #   rescue_from は「あとから登録したもの」から順に調べられる。
+  #   以前は StandardError（すべての例外の親）を最後に登録していたため、本番では
+  #   RecordNotFound（404）や CSRF トークンの不一致（422）まで先に捕まり、500 になっていた。
+  #   いちばん大まかな StandardError を最初に登録し、細かい例外をあとに登録する。
+
+  # 予期しないエラーを 500 の画面にするか（本番だけ true）
+  #   class_attribute にすると、テストの中だけ true にして本番と同じ動きを確かめられる。
+  class_attribute :rescue_unexpected_errors, instance_accessor: false, default: Rails.env.production?
+
+  # 「古い画面からの送信だった」と JavaScript に知らせるレスポンスヘッダーの名前
+  STALE_PAGE_HEADER = "X-Stale-Page".freeze
+
+  # StandardError: 予期しないエラー全般。
+  #   全環境で登録するが、本番以外では render_500 の中で投げ直す（開発画面・テストで見えるように）。
+  rescue_from StandardError, with: :render_500
 
   # ActiveRecord::RecordNotFound:
   #   find(id) で該当レコードがDBに存在しない場合に Rails が発生させる例外。
   #   例: /habits/99999 にアクセスしたが id=99999 の習慣が存在しない場合。
-  rescue_from ActiveRecord::RecordNotFound,               with: :render_404
+  rescue_from ActiveRecord::RecordNotFound, with: :render_404
 
   # ActionController::InvalidAuthenticityToken:
-  #   CSRFトークンが不正なときに発生する例外。
-  rescue_from ActionController::InvalidAuthenticityToken, with: :render_422
-
-  # StandardError（本番環境のみ）:
-  #   上記以外の予期しないエラー全般。
-  #   開発・テスト環境では Rails デフォルトのデバッグ画面を使うほうがデバッグしやすい。
-  rescue_from StandardError, with: :render_500 if Rails.env.production?
+  #   CSRFトークンが一致しないときに発生する例外（多くは「古い画面からの送信」）。
+  rescue_from ActionController::InvalidAuthenticityToken, with: :handle_stale_csrf_token
 
   # ============================================================
   # ヘルパーメソッドの登録
@@ -376,7 +388,71 @@ class ApplicationController < ActionController::Base
     render_error_page("errors/unprocessable", :unprocessable_entity)
   end
 
+  # ============================================================
+  # 古い画面からの送信（CSRF トークンの不一致）への対応
+  # ============================================================
+  #
+  # 【起きていたこと（2026-12-06 の本番）】
+  #   ほかのタブでログインし直すと、セッションが作り直され、CSRF トークンも新しくなる。
+  #   前から開いていた画面には古いトークンが残るため、そこで習慣にチェックすると
+  #   InvalidAuthenticityToken になる。以前は StandardError の処理に先に捕まって 500 になり、
+  #   画面には何も表示されなかった。
+  #
+  # 【対応（CSRF の検証そのものは外さない）】
+  #   保存は一切せず、「もう一度操作してください」と案内する。
+  #   ・画面のフォーム（Accept に text/html を含む）:
+  #       元の画面へ 303 で戻す。戻った画面は新しいトークンで描き直される。
+  #   ・JavaScript の fetch（Turbo Stream・JSON など）:
+  #       422 と X-Stale-Page: true のヘッダーを返す。JavaScript はこのヘッダーを見て
+  #       画面を読み込み直す。案内は flash に入れておき、読み込み直した画面に表示する。
+  #   ログイン・ログアウトは SessionsController が自分の rescue_from で別に処理している。
+  #
+  # 【request.format.html? ではなく request.accepts を見る理由】
+  #   Turbo のフォーム送信は Accept の先頭が Turbo Stream のため、format は turbo_stream になる。
+  #   画面の移動として扱えるか（text/html も受け取れるか）は、Accept の一覧で確かめる。
+  def handle_stale_csrf_token(_exception)
+    # ログには事実だけを残す（トークンの値は出さない）
+    Rails.logger.info "[CSRF] トークンが一致しないため、保存せずに案内しました: #{controller_name}##{action_name}"
+
+    # logged_in? は、ログイン保持の Cookie で自動ログイン（reset_session）することがある。
+    # flash が消えないよう、flash を入れる前に戻り先を決めておく。
+    fallback_path = logged_in? ? dashboard_path : root_path
+
+    flash[:warning] = t("stale_page.retry")
+
+    if request.accepts.include?(Mime[:html])
+      # redirect_back_or_to: Referer が自分のサイトならそこへ、違えば fallback_path へ戻す
+      redirect_back_or_to fallback_path, status: :see_other
+    else
+      response.set_header(STALE_PAGE_HEADER, "true")
+      render_error_page("errors/unprocessable", :unprocessable_entity)
+    end
+  end
+
+  # ----------------------------------------------------------
+  # handle_unexpected_error?
+  # ----------------------------------------------------------
+  # render_500 で「予期しないエラー」として処理するかを返す。
+  #   ・本番の設定（rescue_unexpected_errors が true）でなければ false
+  #   ・Rails が 4xx として扱う例外（ParameterMissing → 400 など）は false
+  # ActionDispatch::ExceptionWrapper.status_code_for_exception:
+  #   Rails が例外ごとに決めている HTTP ステータス（config.action_dispatch.rescue_responses）を返す。
+  def handle_unexpected_error?(exception)
+    return false unless self.class.rescue_unexpected_errors
+
+    ActionDispatch::ExceptionWrapper.status_code_for_exception(exception.class.name) >= 500
+  end
+
   def render_500(exception = nil)
+    # ── 本番以外・Rails が 4xx とする例外は、ここで処理せず投げ直す ──────────
+    #
+    # 【なぜ投げ直すのか】
+    #   rescue_from StandardError は、登録の順番を正しくするため全環境で登録している。
+    #   開発・テストでは今までどおり、Rails の詳しいエラー画面やテストの失敗として見えるようにする。
+    #   本番でも、パラメーター不足（400）など「利用者側の問題」の例外は Rails の標準の処理
+    #   （public/400.html など）に任せる。こうしないと 500 になり、Sentry にも届いてしまう。
+    raise exception if exception && !handle_unexpected_error?(exception)
+
     # 元々あった Rails 標準ログへの出力（直近5行のバックトレースでログ肥大を防ぐ）
     Rails.logger.error "500 Internal Server Error: #{exception&.message}"
     Rails.logger.error exception&.backtrace&.first(5)&.join("\n")
