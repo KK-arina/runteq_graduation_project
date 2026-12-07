@@ -32,7 +32,12 @@ import { Controller } from "@hotwired/stimulus"
 // 【戻り値】読み込み直したときは true
 function reloadIfStalePage(response) {
   if (response.status === 422 && response.headers.get("X-Stale-Page") === "true") {
-    window.location.reload()
+    // 読み込み直し（reload）だと、ブラウザが元のスクロール位置に戻すため、
+    // 一番上に出る案内（⚠️）が画面の外になり、気づけない。
+    // 同じページへ「新しく移動」すると、スクロール位置は戻されず、一番上から表示される。
+    // replace を使うのは、ブラウザの「戻る」の履歴を1つ増やさないため。
+    // # 以降（ページ内の位置）は付けない（付けると、読み込まずにその位置へ移動するだけになる）。
+    window.location.replace(window.location.pathname + window.location.search)
     return true
   }
   return false
