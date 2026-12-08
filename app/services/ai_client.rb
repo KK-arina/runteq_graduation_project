@@ -61,7 +61,15 @@ class AiClient
   MAX_RETRIES = 2
 
   # GEMINI_MODEL: 使用する Gemini のモデル名
-  GEMINI_MODEL = "gemini-2.5-flash".freeze
+  #
+  # 【2026-12 修正】Google は 2026年12月1日から、gemini-2.5-flash への
+  #   リクエストを gemini-3.5-flash-lite に自動で回している（料金も 3.5 Flash-Lite のもの）。
+  #   コードが知らないうちに別のモデルで動く状態をやめ、公式の推奨後継を明記する。
+  #   GROQ_MODEL と同じく、環境変数 GEMINI_MODEL で上書きできる
+  #   （次にモデルが入れ替わっても、Render の環境変数を変えるだけで切り替えられる）。
+  #   非推奨の予定: https://ai.google.dev/gemini-api/docs/deprecations
+  DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite".freeze
+  GEMINI_MODEL = ENV.fetch("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).freeze
 
   # GEMINI_API_BASE: Gemini REST API のベース URL
   GEMINI_API_BASE = "https://generativelanguage.googleapis.com".freeze
@@ -239,8 +247,11 @@ class AiClient
         contents: [
           { parts: [ { text: prompt } ] }
         ],
+        # 【2026-12 修正】Gemini 3.x では temperature などを既定値のまま使うよう
+        #   公式が強く勧めているため、送らない（以前は 0.7）。
+        #   思考の深さ（thinkingLevel）も指定せず、モデルの既定値を使う。
+        #   ※ Groq（call_groq）の temperature: 0.7 は Groq 用なので変えない。
         generationConfig: {
-          temperature:     0.7,
           maxOutputTokens: 8192
         }
       }

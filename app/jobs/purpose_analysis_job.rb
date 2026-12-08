@@ -455,7 +455,7 @@ class PurposeAnalysisJob < ApplicationJob
   #   {
   #     "raw_response": "AIが返した生のレスポンス文字列",
   #     "parse_failed_at": "2026-05-01T12:00:00Z",
-  #     "model": "gemini-2.5-flash"
+  #     "model": "gemini-3.5-flash-lite"
   #   }
   def save_failed_analysis_with_raw_response(user_purpose, raw_response, model_name)
     AiAnalysis.create(

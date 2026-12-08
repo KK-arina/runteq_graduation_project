@@ -192,7 +192,7 @@ class WeeklyReflectionAnalysisJobTest < ActiveSupport::TestCase
       crisis_detected: false
     }.to_json
 
-    { text: json_body, model: "gemini-2.5-flash" }
+    { text: json_body, model: "gemini-3.5-flash-lite" }
   end
 
   # ============================================================
@@ -202,7 +202,7 @@ class WeeklyReflectionAnalysisJobTest < ActiveSupport::TestCase
     fake_client = Object.new
     fake_client.define_singleton_method(:analyze) { |_prompt| {
       text: '{"analysis_comment":"テスト","improvement_suggestions":"改善","root_cause":"原因","coaching_message":"コーチング","actions":[],"crisis_detected":false}',
-      model: "gemini-2.5-flash"
+      model: "gemini-3.5-flash-lite"
     }}
 
     AiClient.stub(:new, fake_client) do
@@ -223,7 +223,7 @@ class WeeklyReflectionAnalysisJobTest < ActiveSupport::TestCase
     fake_client = Object.new
     fake_client.define_singleton_method(:analyze) { |_prompt| {
       text: '{"analysis_comment":"テスト","improvement_suggestions":"改善","root_cause":"原因","coaching_message":"コーチング","actions":[],"crisis_detected":false}',
-      model: "gemini-2.5-flash"
+      model: "gemini-3.5-flash-lite"
     }}
 
     broadcast_calls = []

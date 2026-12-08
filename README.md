@@ -289,6 +289,7 @@ flowchart LR
 | GoodJob のスレッド数の設定と DB の接続数（`max_connections`）の計算 | 2026-12-08 | fix/good-job-threads-config |
 | Puma の cluster mode で GoodJob を fork の前後で止めて起こし直す（デプロイが終わらない不具合の修正） | 2026-12-08 | fix/puma-good-job-fork |
 | 開発環境で Tailwind の watch が止まり、web のコンテナまで止まる不具合の修正 | 2026-12-08 | fix/tailwind-watch-always |
+| Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
 
@@ -610,7 +611,7 @@ ISSUE ごとの設計判断・実装ポイント・工夫は、以下の分割�
 | rack-attack 6.8 | ブルートフォース対策・レート制限（Redis不要・DB/メモリキャッシュ対応） | #F-5 | ✅ 完了 |
 | LINE Messaging API（Net::HTTP） | プッシュ通知（Push Message・フォールバック設計） | #G-1 | ✅ 完了 |
 | faraday | Gemini REST API / Groq API の HTTP 通信 | #D-2 | ✅ 完了 |
-| Gemini API（gemini-2.5-flash） | AI分析デフォルトプロバイダ（PMVV・週次振り返り） | #D-2 / #D-4 | ✅ 完了（#D-2）|
+| Gemini API（gemini-3.5-flash-lite・環境変数 `GEMINI_MODEL` で変更可） | AI分析デフォルトプロバイダ（PMVV・週次振り返り） | #D-2 / #D-4 | ✅ 完了（#D-2）|
 | Groq API（openai/gpt-oss-120b） | AI分析フォールバックプロバイダ | #D-2 / #D-4 | ✅ 完了（#D-2）|
 | Solid Cache 1.0.10 | Redis不要のキャッシュ（ダッシュボード/グラフ/AI分析結果・単一DB構成） | #I-6 | ✅ 完了 |
 | Solid Cable 3.0.12 | Redis不要の Action Cable アダプタ（DB ベース・cable.yml で primary と同一 DB を使用） | #I-6 | ✅ 完了 |

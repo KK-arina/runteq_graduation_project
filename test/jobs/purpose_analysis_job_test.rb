@@ -35,7 +35,7 @@ class PurposeAnalysisJobTest < ActiveJob::TestCase
       text:  '{"analysis_comment":"テスト分析","root_cause":"テスト原因",' \
              '"coaching_message":"テストコーチング","improvement_suggestions":"テスト改善",' \
              '"actions":[],"crisis_detected":false}',
-      model: "gemini-2.5-flash"
+      model: "gemini-3.5-flash-lite"
     }
   end
 
