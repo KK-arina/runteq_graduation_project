@@ -1,5 +1,7 @@
 # MVPレビュー依頼（Issue #40 成果物）
 
+> 📌 **MVP レビュー（Issue #40）に提出した原稿の保存版です。** リポジトリの URL と画像のリンクは、今の場所に直しています（画像は本リリースの画面です）。
+
 > このファイルは GitHub の Issue に貼り付けるための原稿です。<br>
 > GitHub の Issue 作成画面を開き、以下の内容をコピペして提出してください。
 
@@ -33,7 +35,7 @@ MVPで検証する事柄：
 - メールアドレス：`test@example.com`
 - パスワード：`password`
 
-**GitHubリポジトリ：** https://github.com/KK-arina/HabitFlow
+**GitHubリポジトリ：** https://github.com/KK-arina/runteq_graduation_project
 
 <br>
 
@@ -95,21 +97,21 @@ MVPで検証する事柄：
 ### ① ダッシュボード
 今週の達成率と今日の習慣チェックリストを一覧表示します。
 
-![ダッシュボード](https://github.com/KK-arina/HabitFlow/blob/main/docs/screenshots/dashboard.png?raw=true)
+![ダッシュボード](https://github.com/KK-arina/runteq_graduation_project/blob/main/docs/screenshots/dashboard_1.png?raw=true)
 
 <br>
 
 ### ② 週次振り返り
 今週の習慣達成結果を確認し、振り返りコメントを記録する画面です。
 
-![週次振り返り](https://github.com/KK-arina/HabitFlow/blob/main/docs/screenshots/weekly_reflection.png?raw=true)
+![週次振り返り](https://github.com/KK-arina/runteq_graduation_project/blob/main/docs/screenshots/weekly_reflection_1.png?raw=true)
 
 <br>
 
 ### ③ 習慣管理
 登録済みの習慣と今週の進捗率をカード形式で表示します。
 
-![習慣管理](https://github.com/KK-arina/HabitFlow/blob/main/docs/screenshots/habits_index.png?raw=true)
+![習慣管理](https://github.com/KK-arina/runteq_graduation_project/blob/main/docs/screenshots/habits_index_1.png?raw=true)
 
 <br>
 

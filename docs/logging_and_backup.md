@@ -1,8 +1,8 @@
 # HabitFlow - ログ確認・バックアップ手順書
 
-**対象環境**: 本番環境（Render.com）<br>
-**最終更新**: 2026年3月<br>
-**関連 Issue**: #35
+**対象環境**: 本番環境（Render ＋ Neon）<br>
+**最終更新**: 2026年12月<br>
+**関連 Issue**: #35（初版）・technical-notes の 220 / 233
 
 ---
 
@@ -12,53 +12,65 @@
 2. [Render でのログ確認方法](#2-render-でのログ確認方法)
 3. [ログの読み方](#3-ログの読み方)
 4. [エラー発生時の調査手順](#4-エラー発生時の調査手順)
-5. [データベースバックアップの確認](#5-データベースバックアップの確認)
+5. [データベースのバックアップ（Neon）](#5-データベースのバックアップneon)
 6. [よくあるエラーと対処法](#6-よくあるエラーと対処法)
 
 ---
 
 ## 1. ログ設定の概要
 
-HabitFlow の本番環境では以下のログ設定を採用しています。<br>
-
 ### 設定ファイルの場所
 
 | ファイル | 役割 |
 |---|---|
 | `config/environments/production.rb` | ログレベル・出力先・タグの設定 |
-| `config/initializers/filter_parameters.rb` | 機密情報のフィルタリング設定 |
+| `config/initializers/filter_parameter_logging.rb` | 機密情報・利用者の入力内容をログに出さない設定 |
 | `render.yaml` | `RAILS_LOG_TO_STDOUT=true` の環境変数設定 |
 
 ### 設定内容のまとめ
+
 ```ruby
 # config/environments/production.rb
 
 # ログレベル: :info（アクセスログ＋エラーを記録）
 config.log_level = :info
 
-# 出力先: STDOUT（Render のダッシュボードで確認可能）
-# ENV["RAILS_LOG_TO_STDOUT"] が true のときのみ有効化
+# 出力先: STDOUT（Render の Logs で確認できる）
+# ENV["RAILS_LOG_TO_STDOUT"] が設定されているときだけ有効になる
 if ENV["RAILS_LOG_TO_STDOUT"].present?
   logger           = ActiveSupport::Logger.new(STDOUT)
   logger.formatter = config.log_formatter
   config.logger    = ActiveSupport::TaggedLogging.new(logger)
 end
 
-# タグ: リクエスト ID を各ログ行の先頭に付与
+# タグ: リクエスト ID を各ログ行の先頭に付ける
 config.log_tags = [ :request_id ]
 ```
 
-### 機密情報のフィルタリング
+### ログに出さない情報（filter_parameter_logging.rb）
 
-以下の情報はログに **[FILTERED]** と表示され、実際の値は記録されません。<br>
-```ruby
-# config/initializers/filter_parameters.rb
-Rails.application.config.filter_parameters += [
-  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn
-]
+次の項目は、ログに **[FILTERED]** と表示され、実際の値は記録されません。
+
+| 種類 | 項目 | 一致のしかた |
+|---|---|---|
+| 認証・秘密の値 | `passw` `email` `secret` `token` `_key` `crypt` `salt` `certificate` `otp` `ssn` | 部分一致（名前にこの文字を含めば隠す） |
+| OAuth のやり取り | `code` `state` | 完全一致 |
+| 振り返りの文章 | `reflection_comment` `direct_reason` `background_situation` `next_action` | 完全一致 |
+| PMVV | `purpose` `mission` `vision` `value` `current_situation` | 完全一致 |
+| 名前・題名・メモ | `name` `title` `memo` `rest_mode_reason` | 完全一致 |
+
+**完全一致にしている理由**（technical-notes の 220）<br>
+`:value` と書くと部分一致で `numeric_value`（習慣の数値）まで、`:purpose` と書くと親の `user_purpose` まで隠れてしまうためです。
+
+**部分一致の影響**<br>
+`passw` は部分一致のため、パスワード再設定のフォーム（`password_reset`）は、中のメールアドレスごと全体が `[FILTERED]` になります。
+
+```
+Parameters: {"authenticity_token" => "[FILTERED]", "password_reset" => "[FILTERED]", "commit" => "リセットメールを送信する"}
 ```
 
-ユーザーのパスワードやメールアドレスがログに残ることはありません。<br>
+**コードの中で書き出すログ**<br>
+`Parameters:` の行以外でも、利用者の文章や Google・LINE の利用者 ID（`uid`・`line_user_id`）は書き出さず、`user_id` や件数・文字数だけを書き出します。
 
 ---
 
@@ -66,184 +78,178 @@ Rails.application.config.filter_parameters += [
 
 ### 確認手順
 
-**① Render ダッシュボードにアクセス**<br>
-[https://dashboard.render.com](https://dashboard.render.com) にログインする。<br>
-
-**② サービスを選択**<br>
-左メニューから `habitflow-web` をクリックする。<br>
-
-**③ Logs タブを開く**<br>
-上部タブの `Logs` をクリックする。<br>
-```
-[サービスページのタブ]
-Overview | Logs | Metrics | Events | Environment | Settings
-                ↑ここをクリック
-```
-
-**④ ログが表示される**<br>
-リアルタイムでログが流れてくる。以下のように表示される。<br>
-```
-[abc123ef] Started GET "/dashboard" for 1.2.3.4 at 2026-03-01 10:00:00 +0000
-[abc123ef] Processing by DashboardsController#index as HTML
-[abc123ef] Completed 200 OK in 45ms (Views: 32.1ms | ActiveRecord: 8.4ms)
-
-[def456gh] Started POST "/habits" for 1.2.3.4 at 2026-03-01 10:01:00 +0000
-[def456gh] Processing by HabitsController#create as HTML
-[def456gh] Completed 302 Found in 12ms
-```
+1. [https://dashboard.render.com](https://dashboard.render.com) にログインする
+2. `habitflow-web` を開く
+3. 左のメニューの **Logs** を開く
+4. 新しいログを流れるように見たいときは **Live tail** にする
 
 ### ログの絞り込み（検索）
 
-Render の Logs ページ上部の検索ボックスでキーワード絞り込みができます。<br>
+Logs の上の検索欄で、キーワードで絞り込めます。
 
 | 検索キーワード | 目的 |
 |---|---|
-| `ERROR` | エラーログのみ表示 |
-| `500` | 500エラーのみ表示 |
-| `DashboardsController` | 特定のコントローラーのログのみ表示 |
-| `[abc123ef]` | 特定のリクエスト ID に関するログのみ表示 |
+| `ERROR` | エラーのログだけを表示 |
+| `Completed 500` | 500 エラーだけを表示 |
+| `Can't verify CSRF` | 古い画面からの送信（422 になる）を表示 |
+| `[GoodJob]` | GoodJob の起動・停止 |
+| `DashboardsController` | 特定のコントローラーのログだけを表示 |
+| リクエスト ID（例: `3a720b4a`） | 1つのリクエストのログだけを表示 |
+
+**注意**: サーバーがスリープ中に送った操作は、HabitFlow まで届かず、ログに残らないことがあります。調べるときは、先にサーバーを起こしてから操作します。
+
+### 手元のログ
+
+```bash
+# web コンテナのログ（Rails・Tailwind の見張り役）
+docker compose logs -f web
+
+# 開発環境の Rails のログ（GoodJob の起動なども、ここに出る）
+tail -f log/development.log
+```
 
 ---
 
 ## 3. ログの読み方
 
 ### 正常なリクエストのログ
+
 ```
-[abc123ef] Started GET "/dashboard" for 1.2.3.4 at 2026-03-01 10:00:00 +0000
-[abc123ef] Processing by DashboardsController#index as HTML
-[abc123ef] Completed 200 OK in 45ms (Views: 32.1ms | ActiveRecord: 8.4ms)
+[3c184fad-…] Started GET "/dashboard" for 172.69.63.70 at 2026-12-08 10:16:22 +0000
+[3c184fad-…] Processing by DashboardsController#index as HTML
+[3c184fad-…] Completed 200 OK in 1195ms (Views: 298.9ms | ActiveRecord: 21.6ms (17 queries, 2 cached) | GC: 0.6ms)
 ```
 
 | 部分 | 意味 |
 |---|---|
-| `[abc123ef]` | リクエスト ID（同一リクエストのログを追跡するため） |
-| `Started GET "/dashboard"` | GET メソッドで /dashboard にアクセス |
-| `for 1.2.3.4` | アクセス元の IP アドレス |
+| `[3c184fad-…]` | リクエスト ID（同じリクエストのログを追うため） |
+| `Started GET "/dashboard"` | GET で /dashboard を開いた |
+| `for 172.69.63.70` | アクセス元の IP（Render の手前の Cloudflare の IP のことが多い） |
+| 時刻 | **UTC**。日本時間は +9 時間 |
 | `Completed 200 OK` | HTTP ステータス 200（正常） |
-| `in 45ms` | レスポンスにかかった時間 |
-| `Views: 32.1ms` | ビューの描画時間 |
-| `ActiveRecord: 8.4ms` | DB クエリの合計時間（ここが長い場合は改善が必要） |
+| `in 1195ms` | 応答にかかった時間 |
+| `ActiveRecord: 21.6ms (17 queries …)` | DB の問い合わせの時間と回数 |
 
-### エラーのログ
-```
-[xyz789ab] Started GET "/habits/999" for 1.2.3.4 at 2026-03-01 10:05:00 +0000
-[xyz789ab] Processing by HabitsController#show as HTML
-[xyz789ab] Parameters: {"id"=>"999"}
-[xyz789ab] Completed 404 Not Found in 8ms
-```
+### HTTP ステータス
 
-| HTTP ステータス | 意味 | よくある原因 |
+| ステータス | 意味 | よくある原因 |
 |---|---|---|
 | `200 OK` | 正常 | - |
-| `302 Found` | リダイレクト | ログイン後の遷移など |
-| `404 Not Found` | ページが見つからない | 無効な ID へのアクセス |
-| `422 Unprocessable Entity` | バリデーションエラー | フォームの入力ミス |
-| `500 Internal Server Error` | サーバーエラー | コードのバグ |
+| `302 Found` / `303 See Other` | 別の画面へ移動 | ログイン後・保存後・ログアウト後 |
+| `404 Not Found` | 見つからない | 無効な ID・`/.well-known/…`（ブラウザや Google が自動で確かめに来るもの。直す必要はない） |
+| `422 Unprocessable Content` | 受け付けられない | 入力の誤り・古い画面からの送信（CSRF トークンの不一致） |
+| `500 Internal Server Error` | サーバーのエラー | コードの不具合（Sentry にも届く） |
 
-### 機密情報がフィルタリングされたログ
+### GoodJob の起動のログ（正常）
+
 ```
-[abc123ef] Parameters: {"user"=>{"email"=>"[FILTERED]", "password"=>"[FILTERED]"}}
+[GoodJob] [1] GoodJob 4.24.1 started scheduler with queues=* max_threads=2.
+[GoodJob] [1] GoodJob shutting down scheduler...
+[GoodJob] [1] GoodJob scheduler is shut down.
+[GoodJob] [50] GoodJob 4.24.1 started scheduler with queues=* max_threads=2.
+[GoodJob] [55] GoodJob 4.24.1 started scheduler with queues=* max_threads=2.
 ```
 
-メールアドレスとパスワードは `[FILTERED]` と表示され、実際の値はログに残りません。<br>
+`[1]` は Puma の親プロセスです。fork の前に親で止まり、2つの Worker（`[50]`・`[55]`）の中で動き直していれば正常です（technical-notes の 235）。
 
 ---
 
 ## 4. エラー発生時の調査手順
 
-### STEP 1: エラーのリクエスト ID を特定する
+### STEP 1: Sentry と Logs でエラーを見つける
 
-Render のログで `ERROR` または `500` を検索し、<br>
-リクエスト ID（例: `[abc123ef]`）を確認する。<br>
+Sentry の Issues と、Logs の `ERROR` / `Completed 500` の検索で、エラーの時刻とリクエスト ID を確かめます。
 
-### STEP 2: 同じリクエスト ID のログを追跡する
+### STEP 2: 同じリクエスト ID のログを追う
 
-リクエスト ID でログを絞り込み、エラーが起きた流れを確認する。<br>
 ```
 [abc123ef] Started POST "/weekly_reflections" for 1.2.3.4
 [abc123ef] Processing by WeeklyReflectionsController#create as HTML
-[abc123ef] Parameters: {"weekly_reflection"=>{"direct_reason"=>"..."}}
-[abc123ef] ERROR -- : ActiveRecord::RecordInvalid: ...
-[abc123ef] Completed 422 Unprocessable Entity in 15ms
+[abc123ef] Parameters: {"weekly_reflection" => {"direct_reason" => "[FILTERED]", …}}
+[abc123ef] Completed 422 Unprocessable Content in 15ms
 ```
 
-### STEP 3: スタックトレースを読む
+### STEP 3: 手元で再現させて直す
 
-`ERROR` の下に続くスタックトレースで、エラーが発生したファイルと行番号を確認する。<br>
-```
-app/controllers/weekly_reflections_controller.rb:25:in `create'
-app/controllers/application_controller.rb:10:in `require_login'
-```
-
-→ `weekly_reflections_controller.rb` の 25 行目が原因<br>
-
-### STEP 4: ローカルで再現させて修正する
-
-ローカル環境（開発環境）でエラーを再現させ、修正してから本番にデプロイする。<br>
 ```bash
-# テストを実行してエラーが再現するか確認
-docker compose exec web bin/rails test
+# 手元でテストを書き、修正前のコードで失敗することを確かめてから直す
+docker compose exec web bin/rails test test/integration/◯◯_test.rb
+```
+
+### 本番のデータを確かめたいとき
+
+Render の無料プランには Shell がないため、Neon の **SQL Editor** を使います。**数を数えるだけ**の SQL にして、個人の情報（メールアドレス・名前・入力した文章）は表示しません。
+
+```sql
+-- 例: 登録方法ごとの人数
+SELECT COALESCE(provider, '(空)') AS provider, COUNT(*) AS users
+FROM users
+GROUP BY 1
+ORDER BY 2 DESC;
 ```
 
 ---
 
-## 5. データベースバックアップの確認
+## 5. データベースのバックアップ（Neon）
 
-### Render の自動バックアップ仕様
-
-Render の PostgreSQL データベース（無料プラン）のバックアップは以下の通りです。<br>
+### Neon の無料プランのバックアップ
 
 | 項目 | 内容 |
 |---|---|
-| バックアップ有無 | **無料プランはバックアップなし** |
-| データ保持期間 | インスタンス存続中 |
-| ストレージ容量 | 1GB まで（無料プラン） |
-| 有効期限 | 作成から **90日** で自動削除 |
+| 自動の履歴（戻せる期間） | 無料プランは短い（期間は Neon の料金ページで確認する） |
+| データの保持 | 永続（Render の無料 DB のような90日の削除はない） |
+| 容量 | 無料プランの上限まで（Neon の料金ページで確認する） |
 
-> ⚠️ **重要（必ず読んでください）**<br>
-> Render の無料プランの PostgreSQL は **90日で自動削除** されます。<br>
-> また、**自動バックアップ機能は提供されていません。**<br>
-> データ消失のリスクがあるため、**本番運用・ユーザーデータを扱う場合は**<br>
-> **必ず有料プランへ移行してください。**<br>
-> 無料プランは学習・検証目的のみに留めることを強く推奨します。<br>
+戻せる期間が短いため、**大きなマイグレーションや gem の更新の前**には、手動でバックアップを取ります。
 
-### 手動バックアップの方法
+### 手動バックアップ（Docker の pg_dump を使う）
 
-本番データを手動でバックアップする場合は以下の手順を使います。<br>
+手元に PostgreSQL を入れなくても、Docker の `postgres:16` イメージの `pg_dump` を使えます。
 
-**① Render ダッシュボードで接続情報を確認**<br>
-`habitflow-db` → `Info` タブ → `External Database URL` をコピーする。<br>
+**① Neon の接続文字列（直接の接続）を用意する**
 
-**② ローカルでバックアップを実行**<br>
+Neon のダッシュボード → Connect で、**Connection pooling を Off**（ホスト名に `-pooler` が付かない形）にした接続文字列をコピーします。`pg_dump` は `SET` を使うため、プール接続では動きません。
+
+**② 接続文字列をコマンドの履歴に残さずに読み込み、バックアップを作る**
+
 ```bash
-# pg_dump でバックアップファイルを作成
-pg_dump "postgresql://ユーザー名:パスワード@ホスト名/DB名" > backup_$(date +%Y%m%d).sql
+mkdir -p ~/habitflow_backups
 
-# 例（External Database URL をそのまま使う場合）
-pg_dump "postgres://xxxx:yyyy@oregon-postgres.render.com/habitflow_db_xxxx" > backup_20260301.sql
+# read -rs: 入力した文字を画面に表示せず、コマンドの履歴にも残さない
+read -rs NEON_DIRECT_URL && export NEON_DIRECT_URL
+
+# -Fc: pg_restore で戻せる形式（圧縮される）
+docker run --rm -e NEON_DIRECT_URL postgres:16 \
+  sh -c 'pg_dump "$NEON_DIRECT_URL" -Fc' > ~/habitflow_backups/habitflow_$(date +%Y%m%d).dump
+
+unset NEON_DIRECT_URL
+ls -la ~/habitflow_backups/
 ```
 
-**③ バックアップファイルを安全な場所に保存**<br>
+**③ 保存の注意**
+
+- バックアップには利用者のデータがすべて入っているため、**リポジトリの中には置かない**（`~/habitflow_backups` などリポジトリの外に置く）
+- チャット・クラウドの共有フォルダなどに貼らない
+- 不要になった古いファイルは消す
+
+### バックアップから戻す（必要なときだけ）
+
+いきなり本番の DB に戻すと、今のデータを上書きしてしまいます。まず Neon で**新しいブランチ**を作り、そこに戻して中身を確かめてから、本番に切り替えるかを判断します。
+
 ```bash
-# バックアップファイルの確認
-ls -la backup_*.sql
+read -rs RESTORE_URL && export RESTORE_URL   # 戻し先（新しいブランチの直接の接続）
+docker run --rm -i -e RESTORE_URL postgres:16 \
+  sh -c 'pg_restore --no-owner --no-acl -d "$RESTORE_URL"' < ~/habitflow_backups/habitflow_YYYYMMDD.dump
+unset RESTORE_URL
 ```
 
-### バックアップから復元する方法
-```bash
-# バックアップファイルから復元
-psql "postgresql://ユーザー名:パスワード@ホスト名/DB名" < backup_20260301.sql
-```
+### 今のデータ量の確かめ方（Neon の SQL Editor）
 
-### 現在のデータ量の確認方法
-```bash
-docker compose exec web bin/rails runner "
-  puts '=== データ件数確認 ==='
-  puts \"ユーザー数: #{User.count}\"
-  puts \"習慣数: #{Habit.count}\"
-  puts \"記録数: #{HabitRecord.count}\"
-  puts \"振り返り数: #{WeeklyReflection.count}\"
-"
+```sql
+SELECT (SELECT COUNT(*) FROM users)              AS users,
+       (SELECT COUNT(*) FROM habits)             AS habits,
+       (SELECT COUNT(*) FROM habit_records)      AS habit_records,
+       (SELECT COUNT(*) FROM weekly_reflections) AS weekly_reflections;
 ```
 
 ---
@@ -251,37 +257,30 @@ docker compose exec web bin/rails runner "
 ## 6. よくあるエラーと対処法
 
 ### エラー①: `ActiveRecord::RecordNotFound`
-```
-ActiveRecord::RecordNotFound: Couldn't find Habit with 'id'=999
-```
 
-**原因**: 存在しないレコードへのアクセス<br>
-**対処**: `find` → `find_by` に変更するか、`rescue` で 404 ページを表示する<br>
+**原因**: 存在しないレコードを開いた<br>
+**動き**: `ApplicationController` の `rescue_from` で 404 の画面を返す（2026-12-08 に、本番で 500 になっていた登録の順番を修正。technical-notes の 229）
 
 ### エラー②: `ActionController::InvalidAuthenticityToken`
-```
-ActionController::InvalidAuthenticityToken
-```
 
-**原因**: CSRF トークンの不一致（フォームの二重送信、セッション切れなど）<br>
-**対処**: ユーザーにページを再読み込みしてから再試行してもらう<br>
+**原因**: 古い画面からの送信（ほかのタブでログインし直して、CSRF トークンが新しくなった など）<br>
+**動き**: 保存はせず、画面のフォームなら元の画面へ戻して案内を出す。JavaScript からの送信なら 422 と `X-Stale-Page: true` を返し、画面を一番上から表示し直して案内を出す（technical-notes の 229）
 
-### エラー③: `PG::ConnectionBad`
-```
-PG::ConnectionBad: could not connect to server
-```
+### エラー③: `PG::InFailedSqlTransaction`（デプロイのマイグレーション）
 
-**原因**: データベースへの接続失敗<br>
-**対処**: Render ダッシュボードで `habitflow-db` のステータスを確認する<br>
+**原因**: `DATABASE_URL` が Neon のプール接続（`-pooler`）になっている<br>
+**対処**: 直接の接続に変える（[`operations.md`](operations.md) のトラブルシューティング、technical-notes の 233）
 
-### エラー④: `Errno::ENOSPC` / ストレージ不足
-```
-Errno::ENOSPC: No space left on device
-```
+### エラー④: `PG::ConnectionBad`
 
-**原因**: Render のストレージ（1GB）が満杯<br>
-**対処**: 不要なファイルを削除するか、有料プランにアップグレードする<br>
+**原因**: `DATABASE_URL` の誤り、または Neon の Compute の月の上限を使い切った<br>
+**対処**: Neon のダッシュボードで Usage と Compute の状態を確かめる
+
+### エラー⑤: `ActiveRecord::ConnectionTimeoutError`
+
+**原因**: 接続の数（`max_connections`）が足りない<br>
+**対処**: `config/database.yml` の計算式（Puma + 1 + 2 + GoodJob）と、`RAILS_MAX_THREADS`・`GOOD_JOB_THREADS` の値を確かめる（technical-notes の 234）
 
 ---
 
-*このドキュメントは Issue #35 で整備されました。*
+*このドキュメントは Issue #35 で整備し、2026年12月に Neon・GoodJob の構成に合わせて書き直しました。*

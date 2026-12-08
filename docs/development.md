@@ -1,5 +1,7 @@
 # Development Log（開発進捗ログ）
 
+> 📌 **本リリース（#A-1〜#I-6）までの開発進捗の記録です。** リリース後の改善は [`features.md`](features.md) の末尾と、ルートの [`README.md`](../README.md) の「リリース後の追加改善」にまとめています。
+
 > このファイルは HabitFlow の**週次開発進捗・ストーリーポイント管理・Issue完了記録**をまとめたドキュメントです。<br>
 > Issue管理ボード: https://github.com/users/KK-arina/projects/1/views/1
 

@@ -18,13 +18,13 @@
 | [`demo_scenario.md`](demo_scenario.md) | MVPレビュー用のデモ操作手順（所要時間 5〜10 分） |
 | [`known_issues.md`](known_issues.md) | MVP 時点の既知の問題点 & 本リリース以降の改善予定リスト |
 | [`mvp_review_issue.md`](mvp_review_issue.md) | GitHub Issue 提出用の MVPレビュー依頼原稿（コピペ用） |
-| [`er-diagram-mvp.md`](er-diagram-mvp.md) | ER 図（Mermaid 形式） |
-| [`database-schema-mvp.md`](database-schema-mvp.md) | テーブル定義書 |
-| [`user_guide.md`](user_guide.md) | 初めて使う方向けの操作手順ガイド |
+| [`er-diagram-mvp.md`](er-diagram-mvp.md) | MVP 時点の ER 図（Mermaid 形式）。今の構成は `db/schema.rb` を参照 |
+| [`database-schema-mvp.md`](database-schema-mvp.md) | MVP 時点のテーブル定義書。今の構成は `db/schema.rb` を参照 |
+| [`user_guide.md`](user_guide.md) | 初めて使う方向けの操作手順ガイド（本リリースの画面） |
 | [`architecture.md`](architecture.md) | 設計・技術実装ノート（技術選定の理由・実装詳細） |
 | [`development.md`](development.md) | 開発進捗ログ（Week 別 SP 管理・Issue 完了記録・教訓） |
-| [`operations.md`](operations.md) | 運用・デプロイ記録（本番環境設定・チェックリスト） |
-| [`logging_and_backup.md`](logging_and_backup.md) | 本番ログ確認・バックアップ手順 |
+| [`operations.md`](operations.md) | 運用・デプロイ手順（本番の構成・環境変数・デプロイとロールバック・スリープ対策・トラブル対応） |
+| [`logging_and_backup.md`](logging_and_backup.md) | 本番ログの見方・ログに残さない項目・バックアップと復元の手順 |
 | [`features.md`](features.md) | 本リリース実装済み機能の詳細（ISSUE 別） |
 | [`technical-notes.md`](technical-notes.md) | 技術的な工夫の詳細 |
 | [`lessons-learned.md`](lessons-learned.md) | 開発を通じて得た教訓 |
@@ -104,3 +104,6 @@
 | 2026-11-15 | DB（Neon）を Render と同じオレゴンへ移行・Sentry のソースマップの配置を technical-notes（202〜203）/ lessons-learned に追記 |
 | 2026-11-28 | 管理画面（ユーザー・利用状況）と、作業中に見つけた不具合の修正（AI の連打防止・ログの個人情報・LINE ログインの統合・予約ドメインの判定・N+1・設定ファイルの説明）を features / technical-notes（213〜224）/ lessons-learned に追記 |
 | 2026-11-28 | ヘッダーに管理者だけが見える「管理画面」へのリンクを追加・管理画面で「ダッシュボード」が選ばれた表示になる不具合の修正を features / technical-notes（225）に追記 |
+| 2026-12-08 | 週次レポートで止めたメールを「スキップ」として数える修正・gem の脆弱性対応（websocket-driver・addressable・rack・oauth2）を technical-notes（226〜228）/ lessons-learned に追記 |
+| 2026-12-08 | 古い画面からの送信の案内（CSRF）・平日の日中だけ起こすスリープ対策・Dependabot の整理・GoodJob 4.24 の更新・Neon の直接の接続・DB の接続数・Puma の cluster mode と GoodJob・Tailwind の watch を technical-notes（229〜236）/ lessons-learned に追記。operations / logging_and_backup / er-diagram-mvp / .env.example を今の構成に合わせて更新 |
+| 2026-12-08 | user_guide を本リリースの画面に合わせて作り直し・features に 2026年11月下旬〜12月の改善を追記・ルートの README を今の構成（Oregon・直接の接続・スリープ対策・テスト 1108 件・リリース後の改善の一覧）に更新・technical-notes 204 の LISTEN/NOTIFY の記述を今の接続に合わせて修正 |

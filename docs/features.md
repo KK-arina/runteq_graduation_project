@@ -1,5 +1,8 @@
 ## 🚀 本リリース実装済み機能
 
+> #A-1〜#I-6 の各 ISSUE のあとに、リリース後の改善（「🔐 ログインしたままにする」以降）を時系列で続けています。<br>
+> 技術的な理由や試したことは [`technical-notes.md`](technical-notes.md) の番号を参照してください。
+
 <br>
 
 ### #A-1: 本リリース用 DB マイグレーション
@@ -7204,3 +7207,93 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 - 管理者には、ヘッダー（PC のナビとスマホのメニュー）の「設定」の右に「管理画面」のリンクを表示する。ほかの利用者には表示しない。<br>
 - 12時間以内にログインし直していないときは、押すと「ログインし直してください」の画面になる。<br>
 - 管理画面を開いているときに、ヘッダーの「ダッシュボード」と下部のナビの「ホーム」が選ばれた表示になっていた不具合も直した（technical-notes の 225）。
+
+<br>
+
+### ⏰ 定期ジョブとメール送信の修正（2026年11月下旬）
+
+<br>
+
+本番で、定期ジョブとメールが「動いているように見えて、動いていなかった」ものを直した。
+
+- GoodJob の cron が本番で1件も動いていなかった（`enable_cron` が無効・存在しないクラスの登録・タイムゾーンのずれ）。cron の文字列に `Asia/Tokyo` を付け、JST の時刻で書くようにした（technical-notes の 204）。<br>
+- Render の無料プランはスリープ中に cron も止まるため、cron-job.org から GitHub Actions の `wake_render.yml` を起動し、ジョブの前にアプリを起こすようにした（technical-notes の 205）。<br>
+- 週次レポートが、存在しない列 `recorded_on` で絞り込んでいて、習慣を持つ人に届いていなかった（technical-notes の 208）。<br>
+- 独自ドメイン `mail.habitflow-arina.com` から送るようにし、Resend のテスト用アドレスでは自分にしか届かなかった問題を解消した。予約ドメイン（`example.com` など）宛てのメールは送信の直前に止める（technical-notes の 209）。<br>
+- 止めたメールを週次レポートのジョブが「成功」に数えていたため、「成功・スキップ・失敗」に分けて数えるようにした（technical-notes の 226）。
+
+<br>
+
+### 🧹 本番ログ・エラーページ・CI の修正（2026年11月下旬）
+
+<br>
+
+- GitHub Actions の CI（test / lint / scan_js / scan_ruby）を通るように直し、Brakeman の検出に合わせて Ruby を 3.4.13 に上げた（technical-notes の 206）。<br>
+- Sentry のブラウザ SDK を `defer` で読み込み、ページの表示を止めないようにした（technical-notes の 207）。<br>
+- OAuth の `code`・`state` をログに残さないようにし、Puma の設定名の警告と画像変換の警告を消した（technical-notes の 210）。<br>
+- 存在しない `.js` の URL が 500 になる不具合と、`find_each` で並び順が無視される警告を直した（technical-notes の 211）。
+
+<br>
+
+### 📲 ダッシュボードの「ホーム画面に追加」バナー
+
+<br>
+
+ブラウザで開いている人に、ダッシュボードの上で「ホーム画面に追加しませんか？」と案内する。✕ で閉じたことは、その端末の localStorage にだけ記録し、サーバーと DB にはアクセスしない（technical-notes の 212）。
+
+<br>
+
+### 🔒 gem 脆弱性の更新（2026年12月）
+
+<br>
+
+| gem | 内容 | 詳細 |
+|:---|:---|:---|
+| `websocket-driver` | Action Cable が使う。`/cable` の WebSocket を手元と本番で確認 | technical-notes の 227 |
+| `addressable` | 開発・テスト専用（2.10.0） | technical-notes の 227 |
+| `rack` | 3.2.9 に更新。ログイン・記録・CSV・Google / LINE ログインまで確認 | technical-notes の 227 |
+| `oauth2` | 2.1.0 に更新。Bundler が古い版へ下げていたため、Gemfile に下限を書いた | technical-notes の 228 |
+| `good_job` | 4.24.1 に更新。追加のマイグレーション（20個）を作成 | technical-notes の 232 |
+| `sentry-ruby` / `sentry-rails` | 6.7.0 に更新 | technical-notes の 232 |
+
+<br>
+
+あわせて、たまっていた Dependabot の PR を整理し、GitHub Actions の更新も Dependabot の対象にした（technical-notes の 231）。
+
+<br>
+
+### 🛠️ 古い画面からの送信の案内（CSRF）
+
+<br>
+
+2つのタブで開いていて片方でログインし直すなど、画面が古くなったまま習慣の記録・並べ替え・タスクの完了などをすると、安全のために保存されない。これまでは何が起きたか分からなかった。<br>
+今は画面を自動で新しくし、ページの一番上に「画面が古くなっていたため、操作を保存できませんでした。画面を新しくしたので、もう一度操作してください。」と表示する。<br>
+原因だった `rescue_from` の順番も直した（technical-notes の 229）。
+
+<br>
+
+### 🌙 スリープ対策（平日の日中だけ起こす）
+
+<br>
+
+平日の 9 時〜19 時だけ、Google Apps Script で10分おきにアプリを起こし、見てもらう時間帯はすぐに表示されるようにした。Neon の使用量は月 約 63 CU-時間の見込みで、無料枠に収まる（technical-notes の 230）。
+
+<br>
+
+### 🏗️ 本番の構成の見直し（2026年12月）
+
+<br>
+
+- Neon の接続を、プール接続（`-pooler`）から直接の接続に変えた。プール接続では、マイグレーションのデプロイが失敗していた（technical-notes の 233）。<br>
+- GoodJob のスレッド数を `GOOD_JOB_THREADS`（既定 2）で決め、Rails 8.1 の `max_connections` を「Puma のスレッド＋1＋2＋GoodJob のスレッド」で計算するようにした（technical-notes の 234）。<br>
+- Puma の cluster mode で、GoodJob を fork の前に止めて、Worker の起動後に起こし直すようにした。デプロイが終わらずサイトが開かなくなったため、いったんロールバックしてから直した（technical-notes の 235）。<br>
+- 開発環境で、Tailwind の watch が止まると web のコンテナまで止まっていたのを、`tailwindcss:watch[always]` で直した（technical-notes の 236）。
+
+<br>
+
+### ✅ テスト（2026年12月）
+
+<br>
+
+管理画面・ログに残さない項目・予約ドメイン・CSRF の案内・PWA のバナー・Sentry の読み込み・GoodJob の cron とスレッド・Puma の設定・`wake_render.yml` などのテストを追加した。直した不具合ごとに、`git stash` で修正前に戻すとテストが失敗することを確かめた。<br>
+最終テスト：**1108 runs / 3196 assertions / 0 failures / 0 errors**、Brakeman **警告 0 件**、bundle-audit **脆弱性 0 件**。
