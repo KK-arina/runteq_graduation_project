@@ -4635,3 +4635,87 @@ oauth2 2.0.x には、リダイレクトのときに OAuth の認証情報が別
 `/tmp` に Gemfile をコピーし、`gem "oauth2", ">= 2.1.0"` を足して解決だけを試すと、hashie 5.2.0 で 2.1.0 になった。そこで、本物の Gemfile にも下限だけを書き（上限は付けない）、`bundle lock --conservative --update oauth2 anonymous_loader auth-sanitizer snaky_hash version_gem hashie` で Gemfile.lock を作り直した。変わったのは、この6つの gem と DEPENDENCIES の1行だけ。<br>
 直接は使っていない gem でも、修正版より古いものを使わせたくないときは、Gemfile に下限を書く。次に `bundle update` したときに、Bundler が勝手に古い版へ下げるのも防げる。<br>
 `docker compose build` が `failed to prepare extraction snapshot … parent snapshot … does not exist` で失敗するのは、ビルド用のキャッシュが壊れているとき。`docker builder prune -f` で消してから作り直すと直った（DB のボリュームは消えない）。
+
+<br>
+
+### 229. 古い画面からの送信（CSRF トークンのずれ）で、何が起きたかを画面に出す（rescue_from の順番）
+
+<br>
+
+2つのタブで同じアプリを開き、片方でログアウト・ログインし直すと、もう片方の画面の CSRF トークンは古くなる。その画面から習慣の記録・並べ替え・タスクの完了などを送ると、`ActionController::InvalidAuthenticityToken` になる。<br>
+`rescue_from` は「あとに書いたものほど先に調べられる」。`StandardError` を受ける `rescue_from` が CSRF より後ろに書かれていたため、CSRF のエラーまで「予期しないエラー」として扱われていた。`StandardError` を一番先に書き、個別のエラーをその後ろに書く順番に直した。<br>
+`StandardError` の処理（`rescue_unexpected_errors`）では、`ActionDispatch::ExceptionWrapper.status_code_for_exception` で、Rails が 500 以外（404・422 など）に変えるエラーかを調べ、そうなら自分では扱わずに Rails に任せる（`handle_unexpected_error?`）。<br>
+CSRF のエラーは `handle_stale_csrf_token` で受け、HTML のフォームなら案内付きでページに戻す。JavaScript の `fetch` なら 422 と `X-Stale-Page` ヘッダー（`STALE_PAGE_HEADER`）を返す。4つの Stimulus コントローラー（習慣の記録・並べ替え・タスクの完了・閉じるボタン）は、このヘッダーを見たら、画面を読み込み直して「画面が古くなっていました」という案内（`config/locales/stale_page.ja.yml`）を出す。<br>
+読み込み直しは `location.reload()` ではなく `location.replace(location.pathname + location.search)` にした。`reload()` はスクロールの位置を戻すため、ページの一番上に出る案内が画面の外になり、気づけなかった。`history.scrollRestoration = "manual"` でも直らなかった。<br>
+手元で再現するときは、2つのタブを使うより、DevTools で `<meta name="csrf-token">` の値を書き換えてから操作するほうが確実だった。テストは `stale_csrf_token_test.rb`。
+
+<br>
+
+### 230. スリープ対策は「平日の日中だけ起こす」（方針 B・Google Apps Script）
+
+<br>
+
+Render の無料プランは、15分アクセスがないとスリープし、次のアクセスで起きるまで時間がかかる。いつ開いてもすぐ表示されるように常に起こしておくと、DB（Neon）も止まらなくなり、無料枠の計算時間（CU-h）を使い切るおそれがある。<br>
+そこで、見てもらう可能性が高い「平日の 9 時〜19 時」だけ、Google Apps Script の時間主導トリガーで 10 分おきに `/up` を叩く（方針 B）。Neon の使用量は月に約 63 CU-h の見込みで、無料枠に収まる。夜の定期ジョブの前に起こすのは、今までどおり GitHub Actions の `wake_render.yml`（205）。<br>
+トリガーは開発者のアカウントにだけ設定する。スクリプトの実行ログでは、ステータス 200 で、`x-render-routing` ヘッダーがなく（＝スリープからの起動ではない）、約 13 秒で返ることを確かめた。
+
+<br>
+
+### 231. Dependabot の PR を整理し、GitHub Actions も更新の対象にする
+
+<br>
+
+開いたままの Dependabot の PR が 16 件たまっていた。1件ずつ、CI・変更の中身・Dependency graph を見て、マージするか閉じるかを決めた。新しい PR に含まれている古い PR は閉じる。<br>
+`.github/dependabot.yml` に `github-actions` を追加し、ワークフローの actions のマイナー・パッチの更新を1つの PR にまとめる（グループ `actions-safe-updates`）。<br>
+メジャーかマイナーかは、PR の題名の印象ではなく、版の数字で判断する（マイナーをメジャーと説明してしまい、訂正した）。
+
+<br>
+
+### 232. GoodJob 4.24 へのマイナー更新には、追加のマイグレーションが要る
+
+<br>
+
+GoodJob はマイナーの更新でも、`bin/rails generate good_job:update` で作るマイグレーションが必要になることがある。Dependabot は Gemfile.lock しか変えないため、そのまま本番に出すと、新しい版が使う列やインデックスがない状態で動いてしまう。<br>
+4.24.1 に上げるときに `good_job:update` を実行し、20 個のマイグレーション（`20261207144351`〜`20261207144370`）を加えた。手元で `db:migrate` してから、テストと CI で確かめた。<br>
+Gemfile.lock の衝突は、main 側（`git checkout --ours`）を採ってから `bundle lock --conservative` で解き直し、名前を挙げた gem 以外を変えないようにした。sentry-ruby も Gemfile の指定を `~> 6.7` にそろえた。
+
+<br>
+
+### 233. Neon は「直接の接続」を使う（プール接続ではマイグレーションが失敗する）
+
+<br>
+
+DATABASE_URL に、ホスト名に `-pooler` が付いた Neon のプール接続（PgBouncer の transaction モード）を使っていたところ、232 のマイグレーションのデプロイが `PG::InFailedSqlTransaction` で失敗した。<br>
+transaction モードでは、トランザクションごとに別の接続に割り当てられることがあるため、セッションをまたぐ処理が保証されない。マイグレーションで使うアドバイザリーロック、GoodJob の LISTEN/NOTIFY とアドバイザリーロックは、どれもセッションの単位で動く。<br>
+DATABASE_URL を、`-pooler` のない直接の接続に変えた。0.25 CU の直接の接続の上限は 104 で、アプリが使えるのは 97。HabitFlow が使うのは最大 16（234）なので収まる。値はチャットやスクリーンショットに出さず、Render の Environment にだけ入れる。
+
+<br>
+
+### 234. GoodJob のスレッド数と、DB の接続数（max_connections）の計算
+
+<br>
+
+デプロイのログに、GoodJob の `max_threads`（`GOOD_JOB_MAX_THREADS`）が非推奨という DEPRECATION が出た。`config/initializers/good_job.rb` で `config.good_job.threads`（`GOOD_JOB_THREADS`、既定 2）を使うようにし、`production.rb` の `max_threads` は消した。<br>
+Rails 8.1 では、`database.yml` の `pool` が `max_connections` という名前になった。GoodJob の README の式に合わせて、1つの Worker で使う接続を「Puma のスレッド（3）＋ 1 ＋ 2 ＋ GoodJob のスレッド（2）＝ 8」とした。Worker が 2 なので、合わせて最大 16。<br>
+テストは `good_job_threads_config_test.rb`。
+
+<br>
+
+### 235. Puma の cluster mode で GoodJob の async を使うときは、fork の前後で止めて起こし直す
+
+<br>
+
+234 のデプロイのあと、デプロイが終わらず、サイトも開かなくなった。Render で1つ前のデプロイに戻して（ロールバック）復旧した。ロールバックすると Auto-Deploy が Off になるので、直したあと On に戻した。<br>
+本番の Puma は `preload_app!` と Worker 2 つの cluster mode で、GoodJob は async モード（Web のプロセスの中でジョブを動かす）。親のプロセスで始まった GoodJob のスレッドと DB の接続は、fork した子（Worker）には正しく引き継がれない。<br>
+GoodJob の README のとおり、`config/puma.rb` に次を書いた（Puma 7 の名前）：`before_fork` で `GoodJob.shutdown`、`before_worker_boot` で `GoodJob.restart`、`before_worker_shutdown` で `GoodJob.shutdown`、親のプロセスの `at_exit` で `GoodJob.shutdown`。<br>
+手元でも `WEB_CONCURRENCY=2` で cluster mode にして起動し、2つの Worker の中で GoodJob が動くことを確かめてから出した。テストは `puma_config_test.rb`（6 件）。<br>
+cron は Worker ごとに動くが、GoodJob は同じ時刻の同じ cron のジョブを1回だけ入れる。Jobs の画面で、4:05 と 4:10 のジョブが1回ずつ動いたことを確かめる。
+
+<br>
+
+### 236. Docker の中で Tailwind の watch が止まり、web のコンテナまで止まった（watch[always]）
+
+<br>
+
+`docker compose up` のあと、しばらくすると `service web is not running` になった。`Procfile.dev` の `css: bin/rails tailwindcss:watch` が、TTY のない Docker の中では入力が閉じたと判断して終了し、foreman がほかのプロセス（Puma）もまとめて止めていた。<br>
+`bin/rails tailwindcss:watch[always]` にすると、入力が閉じても監視を続ける（tailwindcss-rails の README）。
