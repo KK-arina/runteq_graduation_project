@@ -26,8 +26,8 @@
 # 【Render 無料プランでの推奨構成】
 # Worker: 2（WEB_CONCURRENCY=2 を環境変数で設定）
 # Thread: 3（RAILS_MAX_THREADS のデフォルト値）
-# 合計 DB コネクション数: Worker 2 × Thread 3 = 最大 6 コネクション
-# Neon 無料プランのコネクション上限（通常 10〜20）に対して安全な範囲。
+# 合計 DB コネクション数: 1 Worker あたり最大 8（Puma 3 + GoodJob 2 + 管理用 3。config/database.yml の max_connections）、
+# 2 Worker で最大 16。Neon の直接の接続で使える 97 に対して安全な範囲。
 # ==============================================================================
 
 # ==============================================================================
@@ -101,6 +101,44 @@ if worker_count > 1
   #   エラーが発生しないよう、ActiveRecord が読み込まれているか確認してから実行する。
   before_worker_boot do
     ActiveRecord::Base.establish_connection if defined?(ActiveRecord)
+    # 各 Worker の中で GoodJob を動かし直す（下の before_fork の説明を参照）
+    GoodJob.restart if defined?(GoodJob)
+  end
+
+  # ----------------------------------------------------------------
+  # GoodJob（async モード）を fork の前に止め、各 Worker の中で動かし直す
+  # ----------------------------------------------------------------
+  #
+  # 【なぜ必要か】
+  #   本番は WEB_CONCURRENCY=2 で、Puma は親プロセスでアプリを読み込んでから（preload）
+  #   Worker を fork する。GoodJob の async モードはアプリの読み込み時に動き始めるため、
+  #   何もしないと、親プロセスでスレッドが動いたまま fork される（ログの [GoodJob] [1] の 1 が親プロセス）。
+  #   fork の瞬間にそのスレッドがデータベースの接続などを使っていると、
+  #   Worker はその「使用中」の状態だけを引き継ぎ、誰も解放しないまま待ち続けて固まることがある。
+  #   2026-12-08 の本番で、デプロイ後にすべてのリクエストが Started のまま止まったのは、これが原因と考えている。
+  #
+  # 【GoodJob の README（Execute jobs async / in-process）の設定どおり】
+  #   before_fork            : 親プロセスで GoodJob を止めてから fork する
+  #   before_worker_boot     : 各 Worker の中で GoodJob を動かし直す（上の establish_connection のあと）
+  #   before_worker_shutdown : Worker を止めるとき、実行中のジョブをきれいに終わらせる
+  #   at_exit                : 親プロセスが終わるとき、親の GoodJob を止める
+  #
+  # 【defined?(GoodJob) で確かめる理由】
+  #   この設定ファイルはアプリより先に読まれる。各ブロックが実際に動くときには
+  #   GoodJob は読み込み済みだが、念のため確かめてから呼ぶ。
+  before_fork do
+    GoodJob.shutdown if defined?(GoodJob)
+  end
+
+  before_worker_shutdown do
+    GoodJob.shutdown if defined?(GoodJob)
+  end
+
+  # Process.pid: 今動いているプロセスの番号。
+  # 親プロセスの番号を覚えておき、Worker ではなく親プロセスが終わるときだけ GoodJob を止める。
+  main_pid = Process.pid
+  at_exit do
+    GoodJob.shutdown if defined?(GoodJob) && Process.pid == main_pid
   end
 end
 
