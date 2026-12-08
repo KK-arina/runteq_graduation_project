@@ -7308,3 +7308,7 @@ Google は 2026年12月1日から、`gemini-2.5-flash` へのリクエストを 
 - 既定のモデルを、公式の推奨後継の `gemini-3.5-flash-lite` にした。環境変数 `GEMINI_MODEL` でも変えられる。<br>
 - Gemini 3.x では既定値のまま使うよう勧められている `temperature` を、Gemini へのリクエストから外した（Groq は変えていない）。<br>
 - 既定のモデル名と、Gemini に送る本文（`temperature` がないこと）を確かめるテストを追加した（technical-notes の 237）。
+
+<br>
+
+最終テスト：**1110 runs / 3201 assertions / 0 failures / 0 errors**。

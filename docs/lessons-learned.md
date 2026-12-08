@@ -122,7 +122,7 @@ Neon・RDS・PlanetScale などのマネージド DB は「DB 作成権限（`CR
 
 <br>
 
-### Puma の `before_worker_boot` は Worker 数が 1 以上のときに必須
+### Puma の `before_worker_boot` は Worker が2つ以上（cluster mode）のときに必須
 
 <br>
 
