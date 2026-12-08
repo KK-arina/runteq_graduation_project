@@ -307,6 +307,8 @@ Render の Free プランでは Worker が利用できないため、以下の�
 | `max_threads` | `3`（Freeプランのリソース制約に合わせて制限。本番のログの `max_threads=3` で確認） |
 | ジョブの永続化 | PostgreSQL（Neon）に保存されるため再起動後も消えない |
 
+（2026年12月に `config.good_job.threads`・既定 2 へ変更。234 を参照）
+
 <br>
 
 #### 制約事項
@@ -4341,7 +4343,7 @@ LINE ログインボタンの「コントラスト不足」の指摘は、LINE �
 Render（Web サービス）はオレゴン、Neon（PostgreSQL）はシンガポールにあり、SQL を1回実行するたびに太平洋を往復していた。<br>
 Render のログの `ActiveRecord: 2794.1ms (18 queries, …)` を回数で割ると、どのページでも1回あたり約170 ms で一定だった。SQL の中身ではなく、通信の往復時間が原因だと分かる。<br>
 Neon のリージョンは作成後に変更できないため、オレゴン（AWS US West 2）に新しいプロジェクトを Postgres 16（旧と同じメジャーバージョン）で作り、データを移した。<br>
-手順は、Render を Suspend して書き込みを止める → Docker の `postgres:16` で `pg_dump -Fc --no-owner --no-acl`（直接接続）→ `pg_restore` → 全テーブルの `count(*)` を旧と新で比べて一致を確認 → Render の `DATABASE_URL` を新しい接続文字列（旧と同じ pooler の種類）に差し替えてデプロイ、の順。<br>
+手順は、Render を Suspend して書き込みを止める → Docker の `postgres:16` で `pg_dump -Fc --no-owner --no-acl`（直接接続）→ `pg_restore` → 全テーブルの `count(*)` を旧と新で比べて一致を確認 → Render の `DATABASE_URL` を新しい接続文字列（旧と同じ pooler の種類。のちに 233 で直接の接続に変更）に差し替えてデプロイ、の順。<br>
 環境変数を「Save only」で保存して Resume しただけでは、新しい値は使われなかった（Resume は前回のデプロイを起動し直すだけ）。「Manual Deploy」で新しいデプロイを行う必要がある。その間の書き込みは旧 DB に入ったため、`pg_restore --clean --if-exists` でコピーし直した。<br>
 結果は、1回あたり約174 ms → 1〜2 ms、`/dashboard` の ActiveRecord が約2,800 ms → 60〜120 ms、Lighthouse の TTFB が約4.0秒 → 約2.1秒。rack-attack の回数カウントも Solid Cache（Neon）を使うので、ログイン画面なども速くなった。<br>
 旧プロジェクトは、問題が無いことを確かめるため1週間残してから削除する。
