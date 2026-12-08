@@ -76,7 +76,7 @@ port ENV.fetch("PORT", 3000)
 #   誤った設定でサーバーが起動するのを防ぐ。
 worker_count = Integer(ENV.fetch("WEB_CONCURRENCY", 0))
 
-# Worker 数が 1 以上の場合のみマルチプロセスモードを有効にする
+# Worker 数が 2 以上の場合のみマルチプロセスモードを有効にする（1 は single mode のまま）
 if worker_count > 1
   # workers: Puma が起動する Worker（プロセス）の数を設定する
   workers worker_count

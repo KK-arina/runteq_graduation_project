@@ -126,7 +126,7 @@ Neon・RDS・PlanetScale などのマネージド DB は「DB 作成権限（`CR
 
 <br>
 
-マルチプロセスモード（`WEB_CONCURRENCY >= 1`）では、fork によって DB コネクションが複数 Worker で共有される。<br>
+マルチプロセスモード（`WEB_CONCURRENCY` が 2 以上。`config/puma.rb` の `if worker_count > 1`）では、fork によって DB コネクションが複数 Worker で共有される。<br>
 `before_worker_boot`（Puma 7 で `on_worker_boot` から名前が変わった。technical-notes 210）で `ActiveRecord::Base.establish_connection` を呼ぶことで各 Worker が独立したコネクションを確立し直す。<br>
 これがないと断続的な「DB コネクションが壊れた」エラーが発生する（特に高負荷時）。
 

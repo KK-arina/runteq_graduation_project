@@ -1,6 +1,7 @@
 # HabitFlow データベース設計書（MVP範囲）
 
-> 📌 **MVP 時点のテーブル定義です。** 本リリースで追加したテーブル・カラムはルートの [`README.md`](../README.md) の「🗄️ データベース設計」、今の正確な構成は `db/schema.rb` を見てください。
+> 📌 **MVP 時点のテーブル定義です。** 本リリースで追加したテーブル・カラムはルートの [`README.md`](../README.md) の「🗄️ データベース設計」、今の正確な構成は `db/schema.rb` を見てください。<br>
+> パスワードは `encrypted_password` ではなく、`has_secure_password` の `password_digest` で保存しています。パスワードリセットは `password_reset_tokens` テーブル（#F-4）で実装しています（下の表とコマンドは MVP の設計時点のものです）。
 
 <br>
 

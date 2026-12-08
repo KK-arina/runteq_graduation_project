@@ -1,7 +1,7 @@
 # HabitFlow ドキュメント一覧
 
-> このディレクトリは **MVPレビューおよび開発ドキュメント** をまとめた場所です。<br>
-> レビュアーや開発者が、サービスの仕様・デモ方法・設計を素早く理解できるよう整理しています。
+> このディレクトリは HabitFlow の **開発・運用ドキュメント** をまとめた場所です。<br>
+> 本番の運用手順・使い方・実装の記録と、MVP レビュー時の資料を整理しています。
 
 <br>
 
@@ -36,29 +36,25 @@
 
 <br>
 
-## 🎯 MVPレビュー時に参照する順序
+## 🎯 目的別に読む順序
 
 <br>
 
-**レビュアーの方はこの順番でご確認ください。**
+**運用する・本番を直すとき**<br>
+1️⃣ [`operations.md`](operations.md) — 本番の構成・環境変数・デプロイとロールバック・スリープ対策・トラブル対応<br>
+2️⃣ [`logging_and_backup.md`](logging_and_backup.md) — 本番ログの見方・バックアップと復元<br>
+3️⃣ [`technical-notes.md`](technical-notes.md) — 不具合の原因と直し方の記録（番号で参照）
 
 <br>
 
-**1️⃣ デモ操作手順**<br>
-→ [`demo_scenario.md`](demo_scenario.md)<br>
-　サービス URL とデモアカウント情報、推奨操作フローをまとめています。
+**使い方を知る・デモをするとき**<br>
+1️⃣ [`user_guide.md`](user_guide.md) — 今の画面の操作手順<br>
+2️⃣ [`features.md`](features.md) — 実装した機能の詳細（ISSUE 別・リリース後の改善）
 
 <br>
 
-**2️⃣ 既知の制限事項**<br>
-→ [`known_issues.md`](known_issues.md)<br>
-　MVP 時点で未実装の機能と、その理由・今後の対応予定を記載しています。
-
-<br>
-
-**3️⃣ レビュー依頼 Issue 本文**<br>
-→ [`mvp_review_issue.md`](mvp_review_issue.md)<br>
-　GitHub Issue に提出した原稿の保存版です。
+**MVP レビューの記録を見るとき**<br>
+[`demo_scenario.md`](demo_scenario.md)・[`known_issues.md`](known_issues.md)・[`mvp_review_issue.md`](mvp_review_issue.md) — MVP 時点のデモ手順・既知の問題・提出した原稿（当時の記録として残しています）
 
 <br>
 
@@ -107,3 +103,4 @@
 | 2026-12-08 | 週次レポートで止めたメールを「スキップ」として数える修正・gem の脆弱性対応（websocket-driver・addressable・rack・oauth2）を technical-notes（226〜228）/ lessons-learned に追記 |
 | 2026-12-08 | 古い画面からの送信の案内（CSRF）・平日の日中だけ起こすスリープ対策・Dependabot の整理・GoodJob 4.24 の更新・Neon の直接の接続・DB の接続数・Puma の cluster mode と GoodJob・Tailwind の watch を technical-notes（229〜236）/ lessons-learned に追記。operations / logging_and_backup / er-diagram-mvp / .env.example を今の構成に合わせて更新 |
 | 2026-12-08 | user_guide を本リリースの画面に合わせて作り直し・features に 2026年11月下旬〜12月の改善を追記・ルートの README を今の構成（Oregon・直接の接続・スリープ対策・テスト 1108 件・リリース後の改善の一覧）に更新・technical-notes 204 の LISTEN/NOTIFY の記述を今の接続に合わせて修正 |
+| 2026-12-08 | 冒頭と「読む順序」を開発・運用向けに更新・MVP 期の資料（ER 図・テーブル定義・architecture）に今の設定との違いを注記・technical-notes 9 / 202・lessons-learned の Puma の Worker 数の記述を修正 |
