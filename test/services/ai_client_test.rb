@@ -58,4 +58,64 @@ class AiClientTest < ActiveSupport::TestCase
     refute notifications.first[:extra].key?(:prompt_snippet)
     refute notifications.first[:extra].key?(:prompt)
   end
+
+  # ----------------------------------------------------------------------------
+  # 【テストの目的】（2026-12 追加）
+  #   gemini-2.5-flash は 2026-12-01 から gemini-3.5-flash-lite に自動で回されている。
+  #   既定のモデル名が公式の後継になっていることと、Gemini 3.x で勧められていない
+  #   temperature をリクエストに入れていないことを確かめる。
+  #
+  # 【なぜ build_faraday_connection を差し替えるのか】
+  #   本物の HTTP 通信をせずに、call_gemini が「どの URL に・どんな本文を」送るかだけを
+  #   見るため。FakeGeminiConnection は post に渡されたブロックで本文を受け取り、
+  #   Gemini の形の返事（candidates → content → parts → text）を返す。
+  # ----------------------------------------------------------------------------
+  FakeGeminiRequest = Struct.new(:params, :headers, :body)
+
+  class FakeGeminiResponse
+    attr_reader :body
+
+    def initialize(body)
+      @body = body
+    end
+
+    def success?
+      true
+    end
+  end
+
+  class FakeGeminiConnection
+    attr_reader :endpoint, :request
+
+    def post(endpoint)
+      @endpoint = endpoint
+      @request  = FakeGeminiRequest.new({}, {}, nil)
+      yield @request
+      FakeGeminiResponse.new(
+        { "candidates" => [ { "content" => { "parts" => [ { "text" => "{\"ok\":true}" } ] } } ] }
+      )
+    end
+  end
+
+  test "Gemini の既定のモデルは gemini-3.5-flash-lite" do
+    assert_equal "gemini-3.5-flash-lite", AiClient::DEFAULT_GEMINI_MODEL
+  end
+
+  test "Gemini へのリクエストに temperature を入れず、使ったモデル名を返す" do
+    conn = FakeGeminiConnection.new
+    original_key = ENV["GEMINI_API_KEY"]
+    ENV["GEMINI_API_KEY"] = "test-key"
+
+    result = nil
+    @ai_client.stub(:build_faraday_connection, conn) do
+      result = @ai_client.send(:call_gemini, "テスト用プロンプト")
+    end
+
+    assert_equal "/v1beta/models/#{AiClient::GEMINI_MODEL}:generateContent", conn.endpoint
+    refute conn.request.body[:generationConfig].key?(:temperature)
+    assert_equal 8192, conn.request.body[:generationConfig][:maxOutputTokens]
+    assert_equal AiClient::GEMINI_MODEL, result[:model]
+  ensure
+    ENV["GEMINI_API_KEY"] = original_key
+  end
 end
