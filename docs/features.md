@@ -2356,7 +2356,7 @@ pending(0) → analyzing(1) → completed(2)
 **ブランチ:** `feature/D-2-purpose-analysis-job`<br>
 **完了日:** 2026-04-25<br>
 **概要:** UserPurpose 保存後に GoodJob で非同期実行される AI 分析ジョブを実装。<br>
-Gemini REST API（gemini-2.5-flash）をデフォルトとし、Groq API（openai/gpt-oss-120b）へのフォールバックを備える。<br>
+Gemini REST API（gemini-2.5-flash。2026年12月に gemini-3.5-flash-lite へ変更）をデフォルトとし、Groq API（openai/gpt-oss-120b）へのフォールバックを備える。<br>
 analysis_state を pending → analyzing → completed/failed に遷移させ、<br>
 Turbo Stream で 16番ページをリアルタイム更新する。
 
@@ -2385,7 +2385,7 @@ Turbo Stream で 16番ページをリアルタイム更新する。
 
 | プロバイダ | モデル | 役割 | 取得先 |
 |:---|:---|:---|:---|
-| Google Gemini | `gemini-2.5-flash` | デフォルト | https://aistudio.google.com/ |
+| Google Gemini | `gemini-3.5-flash-lite`（2026年12月までは `gemini-2.5-flash`） | デフォルト | https://aistudio.google.com/ |
 | Groq | `openai/gpt-oss-120b` | フォールバック | https://console.groq.com/ |
 
 <br>
@@ -2613,7 +2613,7 @@ AI 分析後にユーザーが PMVV を更新した場合でも、<br>
 **ブランチ:** `feature/D-4-weekly-reflection-analysis-job`<br>
 **完了日:** 2026-04-26<br>
 **概要:** 振り返り完了後に GoodJob で非同期実行される AI 分析ジョブを実装。<br>
-Gemini REST API（gemini-2.5-flash）をデフォルトとし、Groq API（openai/gpt-oss-120b）へのフォールバックを備える（#D-2 の AiClient を共通利用）。<br>
+Gemini REST API（gemini-2.5-flash。2026年12月に gemini-3.5-flash-lite へ変更）をデフォルトとし、Groq API（openai/gpt-oss-120b）へのフォールバックを備える（#D-2 の AiClient を共通利用）。<br>
 振り返りデータと、PMVV が設定されている場合はその整合性分析も含む Chain-of-Thought プロンプトを設計。<br>
 分析結果を `ai_analyses` テーブルに保存し、`ai_analysis_count` を原子的にインクリメントする。
 
@@ -2658,7 +2658,7 @@ Gemini REST API（gemini-2.5-flash）をデフォルトとし、Groq API（opena
 | `improvement_suggestions` | 全体的な改善提案のサマリー（100〜200文字） |
 | `actions_json` | 習慣3件・タスク3件の提案配列（JSONB）<br>`ai_proposed_habit` / `ai_proposed_task` モデルは存在しないため全てここに格納 |
 | `input_snapshot` | 分析実行時の振り返りデータ + PMVV のスナップショット（JSONB） |
-| `ai_model_name` | 実際に使用した AI モデル名（`gemini-2.5-flash` または `openai/gpt-oss-120b`） |
+| `ai_model_name` | 実際に使用した AI モデル名（`gemini-3.5-flash-lite` または `openai/gpt-oss-120b`。2026年12月までは `gemini-2.5-flash`） |
 | `prompt_version` | プロンプトのバージョン（`v1.0`） |
 | `crisis_detected` | 危機ワード検出フラグ |
 
@@ -7297,3 +7297,14 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 
 管理画面・ログに残さない項目・予約ドメイン・CSRF の案内・PWA のバナー・Sentry の読み込み・GoodJob の cron とスレッド・Puma の設定・`wake_render.yml` などのテストを追加した。直した不具合ごとに、`git stash` で修正前に戻すとテストが失敗することを確かめた。<br>
 最終テスト：**1108 runs / 3196 assertions / 0 failures / 0 errors**、Brakeman **警告 0 件**、bundle-audit **脆弱性 0 件**。
+
+<br>
+
+### 🤖 Gemini のモデルの変更（2026年12月）
+
+<br>
+
+Google は 2026年12月1日から、`gemini-2.5-flash` へのリクエストを `gemini-3.5-flash-lite` に自動で回している。HabitFlow の AI 分析は、コードが知らないうちに別のモデルで動いていた。<br>
+- 既定のモデルを、公式の推奨後継の `gemini-3.5-flash-lite` にした。環境変数 `GEMINI_MODEL` でも変えられる。<br>
+- Gemini 3.x では既定値のまま使うよう勧められている `temperature` を、Gemini へのリクエストから外した（Groq は変えていない）。<br>
+- 既定のモデル名と、Gemini に送る本文（`temperature` がないこと）を確かめるテストを追加した（technical-notes の 237）。

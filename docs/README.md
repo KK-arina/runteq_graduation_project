@@ -104,3 +104,4 @@
 | 2026-12-08 | 古い画面からの送信の案内（CSRF）・平日の日中だけ起こすスリープ対策・Dependabot の整理・GoodJob 4.24 の更新・Neon の直接の接続・DB の接続数・Puma の cluster mode と GoodJob・Tailwind の watch を technical-notes（229〜236）/ lessons-learned に追記。operations / logging_and_backup / er-diagram-mvp / .env.example を今の構成に合わせて更新 |
 | 2026-12-08 | user_guide を本リリースの画面に合わせて作り直し・features に 2026年11月下旬〜12月の改善を追記・ルートの README を今の構成（Oregon・直接の接続・スリープ対策・テスト 1108 件・リリース後の改善の一覧）に更新・technical-notes 204 の LISTEN/NOTIFY の記述を今の接続に合わせて修正 |
 | 2026-12-08 | 冒頭と「読む順序」を開発・運用向けに更新・MVP 期の資料（ER 図・テーブル定義・architecture）に今の設定との違いを注記・technical-notes 9 / 202・lessons-learned の Puma の Worker 数の記述を修正 |
+| 2026-12-08 | Gemini のモデルを gemini-3.5-flash-lite に変更したことを README・features・technical-notes（237）・lessons-learned・.env.example に反映 |

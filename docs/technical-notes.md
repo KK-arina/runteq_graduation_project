@@ -1292,7 +1292,7 @@ POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateCon
 2025年12月の Google のクォータ変更以降、`gemini-2.0-flash` の無料枠が一部プロジェクトで `limit: 0` になる。<br>
 Google AI Studio の「お支払い情報を設定」リンクが表示されている場合、<br>
 そのプロジェクトの無料枠設定が正常に機能していないことを示す。<br>
-新しいプロジェクトを作成し直しても解消しない場合は、モデルを `gemini-2.5-flash` に変更することで解消できる。<br>
+新しいプロジェクトを作成し直しても解消しない場合は、モデルを `gemini-2.5-flash` に変更することで解消できる（2026年12月に `gemini-3.5-flash-lite` へ変更。237 を参照）。<br>
 2026年4月時点の無料枠対象モデルは Gemini 2.5 系（Flash・Flash-Lite・Pro）が中心。
 
 <br>
@@ -1315,7 +1315,7 @@ AI モデル名を保存するカラムは `ai_model_name` のように文脈を
 
 AI クライアントが文字列のみを返す設計だと「実際にどのモデルで生成したか」を<br>
 呼び出し元（Job）が知る方法がなく、Rails.cache のフラグで推測するしかなくなる。<br>
-`{ text: "レスポンステキスト", model: "gemini-2.5-flash" }` の Hash 形式で返すことで<br>
+`{ text: "レスポンステキスト", model: "gemini-3.5-flash-lite" }` の Hash 形式で返すことで<br>
 Gemini が使われたのか Groq フォールバックが使われたのかを正確に `ai_model_name` に記録できる。
 
 <br>
@@ -4721,3 +4721,15 @@ cron は Worker ごとに動くが、GoodJob は同じ時刻の同じ cron の�
 
 `docker compose up` のあと、しばらくすると `service web is not running` になった。`Procfile.dev` の `css: bin/rails tailwindcss:watch` が、TTY のない Docker の中では入力が閉じたと判断して終了し、foreman がほかのプロセス（Puma）もまとめて止めていた。<br>
 `bin/rails tailwindcss:watch[always]` にすると、入力が閉じても監視を続ける（tailwindcss-rails の README）。
+
+<br>
+
+### 237. Gemini のモデルは、止まる前に自動で別のモデルへ回されることがある（gemini-2.5-flash → gemini-3.5-flash-lite）
+
+<br>
+
+Google の非推奨の一覧によると、2026年12月1日から `gemini-2.5-flash` へのリクエストは `gemini-3.5-flash-lite` に自動で回され、料金も 3.5 Flash-Lite のものになる。エラーにはならないため、HabitFlow の AI 分析は、コードの `GEMINI_MODEL = "gemini-2.5-flash"` のまま、別のモデルで動いていた。`ai_model_name` にも古い名前が記録されていた。<br>
+`AiClient::DEFAULT_GEMINI_MODEL` を `gemini-3.5-flash-lite` にし、`GROQ_MODEL` と同じく `ENV.fetch("GEMINI_MODEL", …)` で上書きできるようにした。次に入れ替わっても、Render の環境変数だけで切り替えられる。<br>
+Gemini 3.x の移行ガイドは、`temperature`・`top_p`・`top_k` を既定値のまま使うよう強く勧めている。Gemini へのリクエストから `temperature: 0.7` を外した（Groq の `temperature` はそのまま）。思考の深さ（`thinkingLevel`）は指定せず、モデルの既定値を使う。`thinkingLevel` と古い `thinkingBudget` を同じリクエストで使うと 400 になるが、HabitFlow はどちらも送っていない。<br>
+テストは `ai_client_test.rb` に2つ追加した。`build_faraday_connection` を偽の接続に差し替え、`call_gemini` が送る URL と本文だけを確かめる（本物の HTTP 通信はしない）。`git stash` で修正前に戻すと、2つとも失敗することを確かめた。<br>
+外部の AI のモデルは、廃止の日より前に「自動の転送」で入れ替わることがある。Google の非推奨の一覧（https://ai.google.dev/gemini-api/docs/deprecations）と Groq のモデルの一覧を、月に1回確かめる。
