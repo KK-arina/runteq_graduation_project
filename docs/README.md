@@ -106,3 +106,4 @@
 | 2026-11-28 | ヘッダーに管理者だけが見える「管理画面」へのリンクを追加・管理画面で「ダッシュボード」が選ばれた表示になる不具合の修正を features / technical-notes（225）に追記 |
 | 2026-12-08 | 週次レポートで止めたメールを「スキップ」として数える修正・gem の脆弱性対応（websocket-driver・addressable・rack・oauth2）を technical-notes（226〜228）/ lessons-learned に追記 |
 | 2026-12-08 | 古い画面からの送信の案内（CSRF）・平日の日中だけ起こすスリープ対策・Dependabot の整理・GoodJob 4.24 の更新・Neon の直接の接続・DB の接続数・Puma の cluster mode と GoodJob・Tailwind の watch を technical-notes（229〜236）/ lessons-learned に追記。operations / logging_and_backup / er-diagram-mvp / .env.example を今の構成に合わせて更新 |
+| 2026-12-08 | user_guide を本リリースの画面に合わせて作り直し・features に 2026年11月下旬〜12月の改善を追記・ルートの README を今の構成（Oregon・直接の接続・スリープ対策・テスト 1108 件・リリース後の改善の一覧）に更新・technical-notes 204 の LISTEN/NOTIFY の記述を今の接続に合わせて修正 |

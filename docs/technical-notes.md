@@ -4368,7 +4368,7 @@ SDK を更新するときは、`bundle.min.js` と `bundle.min.js.map` を同じ
 本番で `enable_cron` が有効になっておらず、cron に登録した定期ジョブが1件も実行されていなかった。`config/initializers/good_job.rb` で `enable_cron = Rails.env.production?` とした。<br>
 有効にする前に、cron の設定を確かめるテスト（`good_job_cron_config_test.rb`）を追加したところ、登録していた `GoodJob::CleanupJobsJob` が GoodJob 4 に存在しないクラスだと分かった。GoodJob は600秒ごと、または1000件ごとに自動で古いジョブを掃除するため、登録ごと削除した。<br>
 cron の文字列にタイムゾーンを書かないと、Fugit は `config.time_zone`（Tokyo）で読む。UTC に換算して書いていた時刻が、実際には9時間遅れて実行されていた。すべての文字列の最後に `Asia/Tokyo` を付け、JST の時刻のまま書くようにした（例：`"5 4 * * * Asia/Tokyo"`）。<br>
-Neon の接続は PgBouncer（transaction モード）を通るため、LISTEN/NOTIFY は使えない。`enable_listen_notify = false` にしている。<br>
+当時の Neon の接続は PgBouncer（transaction モード）を通っていたため、LISTEN/NOTIFY は使えず、`enable_listen_notify = false` にした。今は直接の接続（233）なので有効にしても動くが、`false` のままにしている。async モードでは、同じプロセスで登録したジョブはそのプロセスがすぐ実行し、ほかのプロセスで登録されたジョブも `poll_interval`（30秒）ごとの確認で拾われるため、通知がなくても遅れない。LISTEN 用の接続を1つ持ち続けずに済む。<br>
 同じ時刻のジョブは `(cron_key, cron_at)` の一意制約で二重に実行されない。一方で、アプリが止まっていて実行できなかった時刻の分は、あとから実行されない。
 
 <br>
