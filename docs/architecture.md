@@ -1,5 +1,7 @@
 # Architecture（設計・技術実装ノート）
 
+> 📌 **MVP〜本リリースの開発中に書いた設計ノートです。** 今の本番の構成は [`operations.md`](operations.md)、2026年11月以降の設計判断は [`technical-notes.md`](technical-notes.md)（191〜）、今の DB の構成は `db/schema.rb` を見てください。
+
 > HabitFlow の**サービス設計・技術選定の理由・実装詳細**をまとめた開発者向けドキュメントです。<br>
 > 「なぜそう設計・実装したか」の判断根拠を記録しています。
 
