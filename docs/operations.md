@@ -1,6 +1,7 @@
 # Operations（運用・デプロイ記録）
 
-> このファイルは HabitFlow の**デプロイ設定・本番確認チェックリスト・インフラ構成**をまとめたドキュメントです。
+> このファイルは HabitFlow の**本番のインフラ構成・デプロイの手順・確認のチェックリスト・スリープ対策・トラブルシューティング**をまとめたドキュメントです。<br>
+> 最終更新: 2026年12月（Neon の直接の接続・GoodJob と Puma の設定・スリープ対策の方針 B を反映）
 
 <br>
 
@@ -13,11 +14,11 @@
 <br>
 
 1. [インフラ構成](#1-インフラ構成)
-2. [Render 設定（render.yaml）](#2-render-設定renderyaml)
+2. [起動の流れと Render の設定](#2-起動の流れと-render-の設定)
 3. [環境変数一覧](#3-環境変数一覧)
 4. [デプロイ手順](#4-デプロイ手順)
 5. [本番確認チェックリスト](#5-本番確認チェックリスト)
-6. [スリープ対策を行わない理由（2026年10月 方針変更）](#6-スリープ対策を行わない理由2026年10月-方針変更)
+6. [スリープ対策（2026年12月 方針 B）](#6-スリープ対策2026年12月-方針-b)
 7. [既知のインフラ制限](#7-既知のインフラ制限)
 8. [トラブルシューティング](#8-トラブルシューティング)
 
@@ -34,12 +35,41 @@
 | 項目 | 内容 |
 |:---|:---|
 | 本番 URL | https://habitflow-web.onrender.com |
-| ホスティング | Render（無料プラン） |
-| DB | PostgreSQL 16（Render 無料 DB） |
-| デプロイ方式 | GitHub `main` ブランチへの Push で自動デプロイ |
-| CI | なし（手動テスト確認後に main へマージ） |
-| コンテナ | Docker（マルチステージビルド） |
+| ホスティング | Render（無料プラン・Oregon） |
+| DB | Neon Serverless PostgreSQL 16（無料プラン・AWS US West 2 (Oregon)・Compute 0.25 CU 固定） |
+| DB への接続 | **直接の接続**（ホスト名に `-pooler` を付けない）。理由は [8. トラブルシューティング](#migration-pooler) を参照 |
+| Web サーバー | Puma 7（cluster mode・Worker 2 / Thread 3） |
+| バックグラウンドジョブ | GoodJob 4（`:async` モード。Puma の各 Worker の中で動く・スレッド 2） |
+| キャッシュ / Action Cable | Solid Cache / Solid Cable（Redis なし。どちらも同じ Neon の DB） |
+| メール | Resend（送信元 `no-reply@mail.habitflow-arina.com`） |
+| エラー監視 | Sentry |
+| CI | GitHub Actions（`ci.yml`：test / lint / scan_js / scan_ruby の4つ）。4つすべて成功してから main にマージする |
+| 依存の更新 | Dependabot（bundler・docker・github-actions を毎週月曜 9:00 に確認） |
+| デプロイ方式 | GitHub の `main` へのマージで自動デプロイ（Render の Auto-Deploy: On Commit） |
+| コンテナ | Docker（マルチステージビルド・`Dockerfile`） |
 | タイムゾーン | Asia/Tokyo（JST） |
+
+<br>
+
+### DB の接続数（1 Worker あたり最大 8・合計最大 16）
+
+<br>
+
+`config/database.yml` の `max_connections`（Rails 8.1 で `pool` から名前が変わった）は、GoodJob の README（Database connections）の async モードの計算式で決めています。
+
+<br>
+
+| 内訳 | 数 | 決めている場所 |
+|:---|:---:|:---|
+| Puma のスレッド | 3 | `config/puma.rb`（`RAILS_MAX_THREADS`、既定 3） |
+| LISTEN 用 | 1 | GoodJob の計算式（今は `enable_listen_notify = false` で使っていないが、余裕として残す） |
+| cron と実行の管理用 | 2 | GoodJob の計算式 |
+| GoodJob のスレッド | 2 | `config/initializers/good_job.rb`（`config.good_job.threads`、`GOOD_JOB_THREADS`、既定 2） |
+| **1 Worker あたり** | **8** | |
+
+<br>
+
+Worker が2つなので、Neon への接続は最大 16 です。0.25 CU の直接の接続で使える数（104 のうち 7 は Neon の管理用で、アプリが使えるのは 97）より十分少なくなっています。
 
 <br>
 
@@ -47,49 +77,47 @@
 
 <br>
 
-## 2. Render 設定（render.yaml）
+## 2. 起動の流れと Render の設定
 
 <br>
 
-```yaml
-services:
-  - type: web
-    name: habitflow-web
-    runtime: docker
-    dockerfilePath: ./Dockerfile
-    startCommand: bin/rails db:migrate && exec bin/rails server -b 0.0.0.0
-    envVars:
-      - key: RAILS_ENV
-        value: production
-      - key: RAILS_MASTER_KEY
-        sync: false          # Render の Environment Variables で手動設定
-      - key: DATABASE_URL
-        fromDatabase:
-          name: habitflow-db
-          property: connectionString
-      - key: RAILS_SERVE_STATIC_FILES
-        value: true
-      - key: WEB_CONCURRENCY
-        value: 2
-
-databases:
-  - name: habitflow-db
-    databaseName: habitflow_production
-    user: habitflow
-    plan: free
-```
+### 起動の流れ
 
 <br>
 
-### `startCommand` の設計意図
+Render の「Docker Command」は空欄にしてあり、`Dockerfile` の `ENTRYPOINT` と `CMD` で起動します。
 
 <br>
 
-| コマンド | 理由 |
+| 順番 | 処理 | 場所 |
+|:---:|:---|:---|
+| 1 | `bin/rails db:migrate`（未適用のマイグレーションだけを実行。何度実行しても安全） | `bin/docker-entrypoint` |
+| 2 | `SEED_IN_PRODUCTION=true` のときだけ `bin/rails db:seed`（習慣テンプレートの読み込み） | `bin/docker-entrypoint` |
+| 3 | `exec "$@"` で `./bin/rails server -b 0.0.0.0` を起動（`exec` で Rails を PID 1 にし、SIGTERM で正しく終了させる） | `Dockerfile` の `CMD` |
+| 4 | Puma が親プロセスでアプリを読み込み（preload）、Worker を2つ fork する | `config/puma.rb` |
+| 5 | fork の前に親プロセスの GoodJob を止め（`before_fork`）、各 Worker の中で動かし直す（`before_worker_boot`） | `config/puma.rb` |
+
+<br>
+
+5 がないと、GoodJob が親プロセスで動いたまま fork され、デプロイ後にすべてのリクエストが固まることがあります（2026-12-08 に発生。technical-notes の 235）。
+
+<br>
+
+### Render の設定
+
+<br>
+
+| 項目 | 設定 |
 |:---|:---|
-| `bin/rails db:migrate` | デプロイのたびに未適用マイグレーションを自動実行。`migrate` は冪等なので毎回実行しても安全 |
-| `exec bin/rails server` | `exec` を付けることで Rails が PID 1 になり Graceful Shutdown（SIGTERM 受信→正常終了）が機能する |
-| `-b 0.0.0.0` | コンテナ外からのアクセスを受け付けるためにバインドアドレスを指定 |
+| Region | Oregon（作成後は変えられない） |
+| Runtime | Docker |
+| Docker Command | 空欄（`Dockerfile` の `CMD` を使う） |
+| Auto-Deploy | On Commit |
+| Health Check Path | 既定のまま（Render は起動直後に `HEAD /` で確認している） |
+
+<br>
+
+`render.yaml`（Blueprint）は、上の画面の設定に合わせて書いてあります。Blueprint の Auto Sync は **No** にしてあり、Manual Sync の前には必ず差分を確かめます（technical-notes の 224）。
 
 <br>
 
@@ -101,14 +129,32 @@ databases:
 
 <br>
 
+値はここには書きません。各変数の説明は `.env.example` にまとめています。本番は Render の「Environment」で設定し、値をチャット・Issue・スクリーンショットに出さないようにします。
+
+<br>
+
 | 変数名 | 設定場所 | 内容 |
 |:---|:---|:---|
-| `RAILS_ENV` | render.yaml | `production` 固定 |
-| `RAILS_MASTER_KEY` | Render Dashboard > Environment | `config/master.key` の内容をコピー（`.gitignore` 対象のため手動設定必須） |
-| `DATABASE_URL` | render.yaml（fromDatabase） | Render が自動生成する PostgreSQL 接続文字列 |
-| `RAILS_SERVE_STATIC_FILES` | render.yaml | `true` に設定しないと CSS / JS が配信されない |
-| `WEB_CONCURRENCY` | render.yaml | Puma のワーカー数（無料プランは `2` が推奨） |
-| `SEED_IN_PRODUCTION` | 手動（seeds 実行時のみ） | `true` に設定しないと seeds.rb が本番で実行されない（安全フラグ） |
+| `RAILS_ENV` | render.yaml | `production` |
+| `RAILS_MASTER_KEY` | Render の Environment | `config/master.key` の内容 |
+| `DATABASE_URL` | Render の Environment | Neon の**直接の接続**の文字列（ホスト名に `-pooler` を付けない） |
+| `RAILS_LOG_TO_STDOUT` | render.yaml | `true`（ログを標準出力へ出し、Render の Logs で見られるようにする） |
+| `RAILS_SERVE_STATIC_FILES` | render.yaml | `true`（`production.rb` がこの値で静的ファイルの配信を決めている） |
+| `WEB_CONCURRENCY` | render.yaml | `2`（Puma の Worker 数。2 以上で cluster mode になる） |
+| `RAILS_MAX_THREADS` | 任意 | Puma のスレッド数（既定 3）。DB の `max_connections` にも使われる |
+| `GOOD_JOB_THREADS` | 任意 | GoodJob のスレッド数（既定 2）。DB の `max_connections` にも使われる |
+| `GOOD_JOB_LOGIN` / `GOOD_JOB_PASSWORD` | Render の Environment | `/good_job` の Basic 認証 |
+| `ADMIN_EMAILS` | Render の Environment | 管理画面（`/admin`）を開ける人のメールアドレス |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Render の Environment | Google ログイン |
+| `LINE_CHANNEL_ID` / `LINE_CHANNEL_SECRET` | Render の Environment | LINE ログイン |
+| `LINE_CHANNEL_ACCESS_TOKEN` | Render の Environment | LINE 通知（Messaging API） |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` | Render の Environment | AI 分析 |
+| `GROQ_MODEL` / `AI_PROVIDER` | 任意 | AI のモデル・プロバイダの切り替え |
+| `RESEND_API_KEY` | Render の Environment | メール送信 |
+| `SENTRY_DSN` | Render の Environment | エラー監視（設定したときだけ Sentry が有効になる） |
+| `APP_HOST` | 任意 | メール本文のリンクのホスト名（独自ドメインへ移るとき） |
+| `SEED_IN_PRODUCTION` | Render の Environment | ふだんは `false`。習慣テンプレートを変えたときだけ `true` にする |
+| `PORT` / `RENDER_GIT_COMMIT` | Render が自動で設定 | Puma の待ち受けポート / Sentry の release に使うコミット |
 
 <br>
 
@@ -120,40 +166,48 @@ databases:
 
 <br>
 
-### 通常デプロイ（自動）
+### 通常のデプロイ
 
 <br>
 
-```bash
-# 1. main ブランチに push するだけで自動デプロイされる
-git push origin main
-
-# 2. Render の Dashboard でデプロイログを確認する
-#    → https://dashboard.render.com/
-#    → habitflow-web > Deploys タブ
-```
+1. 作業用のブランチで直し、手元でテスト・RuboCop・Brakeman・bundle-audit を確かめる
+2. push して PR を作る
+3. CI の4つ（test / lint / scan_js / scan_ruby）がすべて成功してからマージする（apt の 403 で失敗したときは「Re-run failed jobs」）
+4. main へのマージで、Render が自動でデプロイする
 
 <br>
 
-### 手動デプロイ（強制再デプロイ）
+### デプロイ後に Logs で確かめること
 
 <br>
 
-Render Dashboard > habitflow-web > **Manual Deploy** > "Deploy latest commit"
+| 確かめること | 期待する表示 |
+|:---|:---|
+| マイグレーション | `Running database migrations...` のあと、エラーがない（新しいものがあれば `migrated` が並ぶ） |
+| GoodJob | `[GoodJob] [1] GoodJob scheduler is shut down.` のあと、Worker の番号で `started scheduler` が2回出る |
+| 起動 | `Your service is live 🎉` |
+| 固まっていないか | `Started HEAD "/"` のすぐ後に `Completed 200 OK` が続く |
+| 警告 | `DEPRECATION WARNING` が出ていない |
 
 <br>
 
-### デプロイ確認手順
+### 手動デプロイ
 
 <br>
 
-```bash
-# デプロイ完了後、Render のログで以下を確認する
-# 1. マイグレーション完了メッセージ
-#    "== 20260301000001 AddUniqueIndexToWeeklyReflections: migrated"
-# 2. Puma 起動メッセージ
-#    "Listening on http://0.0.0.0:10000"
-```
+Render のサービスの画面 → **Manual Deploy** → 「Deploy latest commit」
+
+<br>
+
+### ロールバック（新しい版で問題が起きたとき）
+
+<br>
+
+1. Render のサービスの画面 → **Events** を開く
+2. 問題が起きる前の「Deploy live」の行で **Rollback** を押す
+3. サイトが動くことを確かめる
+4. 原因を直す PR を作る（main を巻き戻さず、直しを足す）
+5. **ロールバックすると Auto-Deploy が Off になる**。直しをマージする前に「Settings」で On に戻し、マージ後に自動でデプロイされることを確かめる（Off のままだと、Manual Deploy で出す必要がある）
 
 <br>
 
@@ -165,85 +219,30 @@ Render Dashboard > habitflow-web > **Manual Deploy** > "Deploy latest commit"
 
 <br>
 
-> Issue #37 にて実施した本番最終動作確認の記録です。<br>
-> 再確認時はこのリストをもとに手動で検証してください。
+### 今の確認項目（デプロイ後・依存の更新後）
 
 <br>
 
-### ① アクセス・認証
+| # | 確認項目 | 期待動作 |
+|:---:|:---|:---|
+| 1 | トップページ | 表示される（スリープ中は起動に約1分） |
+| 2 | ログイン（メール・Google・LINE） | 3つともダッシュボードが開く |
+| 3 | ログアウト | トップページへ戻る |
+| 4 | 習慣の記録 | チェックで即時保存される（`POST /habits/:id/habit_records` が 200） |
+| 5 | 古い画面からの送信 | 422 になり、画面の一番上に「画面が古くなっていたため…」と表示される（500 にならない） |
+| 6 | パスワード再設定 | 登録済みのアドレスにメールが届く（GoodJob に `ActionMailer::MailDeliveryJob` が Succeeded で残る） |
+| 7 | GoodJob の管理画面 | `/good_job` に入れる。警告が出ていない。Cron が6件 |
+| 8 | 夜中のジョブ | 翌朝、4:05 のストリーク計算・4:10 のお休みモード解除が1回ずつ Succeeded |
+| 9 | リアルタイム更新 | Logs に `Successfully upgraded to WebSocket` が出る |
+| 10 | Sentry | 未解決の Issue が増えていない |
 
 <br>
 
-| # | 確認項目 | 期待動作 | ステータス |
-|:---:|:---|:---|:---:|
-| 1 | ランディングページ表示 | キャッチコピーとログイン/登録ボタンが表示される | ✅ |
-| 2 | ユーザー新規登録 | フォーム送信後ダッシュボードにリダイレクト | ✅ |
-| 3 | ログイン（正常） | `test@example.com` / `password` でログイン成功 | ✅ |
-| 4 | ログイン（エラー） | 誤パスワードでエラーメッセージ表示 | ✅ |
-| 5 | ログアウト | ランディングページにリダイレクト | ✅ |
-| 6 | 未ログインアクセス | `/dashboard` へのアクセスがログインページにリダイレクト | ✅ |
+### MVP 期の確認の記録（Issue #37・2026年3月）
 
 <br>
 
-### ② 習慣管理
-
-<br>
-
-| # | 確認項目 | 期待動作 | ステータス |
-|:---:|:---|:---:|:---:|
-| 7 | 習慣の新規作成 | フォーム送信後に習慣一覧に表示される | ✅ |
-| 8 | 習慣の削除 | 論理削除され一覧から消える（DBには残る） | ✅ |
-| 9 | 日次記録チェック | チェックボックスをクリックで即時保存（リロードなし） | ✅ |
-| 10 | 週次進捗統計 | チェック数に応じて達成率が更新される | ✅ |
-| 11 | ダッシュボード表示 | 今週の達成率・今日の習慣リストが表示される | ✅ |
-
-<br>
-
-### ③ 週次振り返り
-
-<br>
-
-| # | 確認項目 | 期待動作 | ステータス |
-|:---:|:---|:---:|:---:|
-| 12 | 振り返り一覧表示 | 完了済みの振り返りが新しい順に表示される | ✅ |
-| 13 | 振り返り入力フォーム | 習慣ごとの達成率とコメント入力欄が表示される | ✅ |
-| 14 | 振り返り保存 | 送信後、詳細ページにリダイレクトされる | ✅ |
-| 15 | スナップショット確認 | 詳細ページで習慣名・目標値・達成率が正しく表示される | ✅ |
-
-<br>
-
-### ④ PDCA ロック
-
-<br>
-
-| # | 確認項目 | 期待動作 | ステータス |
-|:---:|:---|:---:|:---:|
-| 16 | ロック状態の確認 | 月曜 AM4:00 以降に前週振り返り未完了でロックバナーが表示される | ✅ |
-| 17 | ロック中の制限 | ロック中に習慣を追加しようとするとエラーになる | ✅ |
-| 18 | ロック解除 | 振り返りを完了すると緑のバナーが表示されロックが解除される | ✅ |
-| 19 | 解除後の習慣追加 | 解除後は習慣の追加・削除が正常に動作する | ✅ |
-
-<br>
-
-### ⑤ タイムゾーン（JST）確認
-
-<br>
-
-| # | 確認項目 | 期待動作 | ステータス |
-|:---:|:---|:---:|:---:|
-| 20 | 日次記録の日付 | JST の AM4:00 基準で今日の記録が正しく表示される | ✅ |
-| 21 | ロック発動時刻 | 月曜 JST AM4:00 でロックが発動する（UTC 22:00 ≠ JST AM7:00） | ✅（Issue #37 修正済み） |
-
-<br>
-
-### ⑥ UI / アクセシビリティ
-
-<br>
-
-| # | 確認項目 | 期待動作 | ステータス |
-|:---:|:---|:---:|:---:|
-| 22 | レスポンシブ確認 | スマホ表示でハンバーガーメニューが正常に動作する | ✅ |
-| 23 | カスタムエラーページ | 存在しない URL へのアクセスで 404 ページが表示される | ✅ |
+ランディングページ・登録・ログイン・習慣の作成と削除・日次記録・週次振り返り・PDCA ロック・JST の日付境界・レスポンシブ・404 ページの23項目を確認し、すべて合格しました。詳細は [`archive/mvp-verification.md`](archive/mvp-verification.md) にまとめています。
 
 <br>
 
@@ -251,33 +250,61 @@ Render Dashboard > habitflow-web > **Manual Deploy** > "Deploy latest commit"
 
 <br>
 
-## 6. スリープ対策を行わない理由（2026年10月 方針変更）
+## 6. スリープ対策（2026年12月 方針 B）
 
 <br>
 
-MVP 期は Google Apps Script（10分おき）や UptimeRobot（5分おき）で `/up` に ping を送り、Render 無料プランのスリープを防いでいました。<br>
-しかし DB を Neon に移行した後の構成では、**常時起動すると Neon 無料プランの Compute 上限（1プロジェクトあたり月 100 CU-時間 ≒ 0.25 CU で約400時間）を使い切り、DB が停止して全ページが表示できなくなる障害**が発生しました（2026年10月17日〜11月1日）。<br>
-そのため現在は **ping による常時起動を行わず、スリープを仕様として許容**しています。
+### 経緯
 
 <br>
 
-| 原因 | 内容 |
+| 時期 | 対策 | 結果 |
+|:---|:---|:---|
+| MVP 期 | Google Apps Script（10分おき）・UptimeRobot（5分おき）で `/up` に24時間アクセス | DB を Neon に移したあと、Neon の Compute の月の上限（100 CU-時間）を使い切り、DB が止まって全ページが表示できなくなった（2026年10月17日〜11月1日） |
+| 2026年10月〜 | 常時起動をやめ、スリープを仕様として許容 | 利用者から「開くのに時間がかかる」という声 |
+| 2026年12月〜（今） | **方針 B**：平日の日中だけ起こし続ける | 下記 |
+
+<br>
+
+### 今の運用（方針 B）
+
+<br>
+
+| 項目 | 内容 |
 |:---|:---|
-| GoodJob の定期ポーリング | GoodJob（:async モード）はアプリが起きている間、30秒ごとに DB を確認する。Render を常時起動すると Neon も24時間休めない |
-| `/up` でも DB にアクセス | `/up` 自体は DB を使わないが、rack-attack が Rails.cache（Solid Cache ＝ Neon）を使うため、ping のたびに DB に触れる |
-| Compute の自動拡大 | 「0.25 ↔ 2 CU」の自動拡大設定だと、負荷時に大きなサイズで動き、枠を早く消費する |
+| 起こす時間 | **平日 9:00〜19:00（JST）** |
+| 仕組み | 開発者の Google アカウントの Apps Script。10分おきのトリガー（分ベースのタイマー）で `keepAwake` を動かし、時間内なら `https://habitflow-web.onrender.com/up` にアクセスする。時間外と土日は何もしないで終わる |
+| 夜の定期ジョブ | cron-job.org から GitHub Actions（`wake_render.yml`）を動かし、夜のジョブの前に Render を起こす（technical-notes の 205） |
+| Neon の使用量の見込み | 月 約63 CU-時間（平日の日中 約55 ＋ 夜の起動 約8）。上限 100 CU-時間に収まる |
+| 設定する人 | **開発者1人だけ**。利用者は何も設定しなくてよい（サーバーが起きていれば、誰が開いても速い） |
 
 <br>
 
-**現在の運用**<br>
-・Google Apps Script のトリガー、UptimeRobot の監視は**停止済み**（再開しない）<br>
-・Neon の Compute は **0.25 CU 固定**（Neon コンソール → Branches → production → Computes → Edit）<br>
-・月の半ばに Neon の Usage（Compute の CU-時間）を確認する<br>
-・Render がスリープすると GoodJob も止まり、その5分後に Neon も自動停止するため、実際に使った時間だけ枠を消費する
+### `/up` を使う理由と注意
 
 <br>
 
-> ⚠️ 常時起動が必要になった場合は、Neon を有料プランにするか、GoodJob のポーリング間隔の見直しと rack-attack の `/up` 除外を行ったうえで、使用量を試算してから導入すること。
+`/up` は Rails 標準のヘルスチェックで、ログインが不要です。ただし rack-attack が Rails.cache（Solid Cache ＝ Neon）を使うため、アクセスのたびに DB に少し触れます。また GoodJob はアプリが起きている間、30秒ごとに DB を確認します。そのため「起こしている時間 ＝ Neon が動いている時間」になります。時間を広げるときは、必ず使用量を計算してからにします。
+
+<br>
+
+### 毎月の確認
+
+<br>
+
+- 月の半ばに、Neon の Usage（Compute の CU-時間）を確認する
+- 見込みより多いときは、起こす時間を短くする（例：9:00〜18:00）か、平日だけでなく曜日を減らす
+- Neon の Compute は **0.25 CU 固定**のままにする（Neon コンソール → Branches → production → Computes → Edit）。自動拡大にすると、枠を早く使い切る
+
+<br>
+
+### Apps Script の確かめ方
+
+<br>
+
+- 「トリガー」（目覚まし時計のアイコン）に `keepAwake`・時間主導型・分ベースのタイマー・10分おき が1つある
+- 「実行数」（横線3本と ▶ のアイコン）で、平日の日中に10分ごとの実行が並んでいる
+- Render の Logs で、平日 9:00〜19:00 に `GET "/up"` が10分ごとに届き、19:00 過ぎにサーバーが止まる
 
 <br>
 
@@ -291,12 +318,13 @@ MVP 期は Google Apps Script（10分おき）や UptimeRobot（5分おき）で
 
 | 制限 | 内容 | 対策 |
 |:---|:---|:---|
-| Render 無料プランのスリープ | 15分間アクセスがないと起動に30〜60秒かかる | スリープを仕様として許容。ping による常時起動は Neon の無料枠を超えるため行わない（⑥参照） |
-| Neon 無料プランの Compute 上限 | 月 100 CU-時間を超えると次の請求期間まで DB が停止する | Compute を 0.25 CU 固定・常時起動しない運用で枠内に収める（⑥参照） |
-| Render 無料 DB の有効期限 | PostgreSQL インスタンスが作成から **90日で自動削除** される | レビュー期間内に確認を完了する |
-| 自動バックアップなし | Render 無料プランには DB 自動バックアップがない | 本番移行時は有料プランへ移行する |
-| メール送信機能なし | パスワードリセットには Action Mailer の設定が必要 | MVP 後に実装予定 |
-| ビルド時間 | コールドデプロイ時に3〜5分かかる場合がある | マージ前にテストを確認してから push する |
+| Render 無料プランのスリープ | 15分アクセスがないと止まり、次の起動に約1分かかる | 平日の日中だけ起こし続ける（⑥） |
+| Render 無料プランの稼働時間 | 月 750 時間まで | 方針 B の時間なら収まる |
+| Neon 無料プランの Compute 上限 | 月 100 CU-時間を超えると、次の請求期間まで DB が止まる | 0.25 CU 固定・起こす時間を限定（⑥） |
+| Neon のバックアップ | 無料プランで戻せる期間（履歴の保持）は短い（Neon の料金ページを参照） | 大きな変更の前に手動でバックアップを取る（[`logging_and_backup.md`](logging_and_backup.md)） |
+| Background Worker なし | Render 無料プランでは別のプロセスでジョブを動かせない | GoodJob を `:async` で Web の中で動かす |
+| Shell なし | Render 無料プランでは本番のコンテナに入れない | 本番のデータの確認は Neon の SQL Editor で、数を数えるだけの SQL にする |
+| ビルド時間 | gem を更新したときなどは数分かかる | マージの前に CI を確かめる |
 
 <br>
 
@@ -308,26 +336,83 @@ MVP 期は Google Apps Script（10分おき）や UptimeRobot（5分おき）で
 
 <br>
 
+<a id="migration-pooler"></a>
+
+### デプロイのマイグレーションで `PG::InFailedSqlTransaction` になる
+
+<br>
+
+```
+原因: DATABASE_URL が Neon のプール接続（ホスト名に -pooler が付く）になっている。
+     Neon のプール接続は PgBouncer の transaction モードで、マイグレーションや、
+     GoodJob が使う LISTEN/NOTIFY・セッション単位のアドバイザリーロックに向かない
+     （Neon のドキュメントも、マイグレーションには直接の接続を使うよう案内している）。
+対処: Render の Environment で DATABASE_URL のホスト名から -pooler を消し、
+     「Save, rebuild, and deploy」でデプロイし直す。
+     失敗したマイグレーションはトランザクションごと取り消されているので、そのままやり直せる。
+     （2026-12-08 に発生。technical-notes の 233）
+```
+
+<br>
+
+### デプロイ後、すべてのリクエストが `Started …` のまま止まる
+
+<br>
+
+```
+原因: GoodJob が Puma の親プロセスで動いたまま fork されると、Worker が
+     「使用中」の状態を引き継いで固まることがある。
+対処: まず Events から前の版へ Rollback する。
+     config/puma.rb の before_fork / before_worker_boot / before_worker_shutdown / at_exit に
+     GoodJob の処理があるかを確かめる（2026-12-08 に追加済み。technical-notes の 235）。
+```
+
+<br>
+
+### `/good_job` の入力欄が出たり消えたりして入れない
+
+<br>
+
+```
+原因: サーバーがスリープ中で、Render の「起動中」の画面が読み込み直しを繰り返している。
+対処: 先にトップページを開いてサーバーを起こしてから、/good_job を開く。
+     起きていても繰り返す場合は、シークレットウィンドウで開く（保存された古い認証情報を使わないため）。
+```
+
+<br>
+
 ### `Missing secret_key_base`
 
 <br>
 
 ```
-原因: RAILS_MASTER_KEY が Render の Environment Variables に設定されていない
-対処: Render Dashboard > habitflow-web > Environment
-     RAILS_MASTER_KEY に config/master.key の内容を設定する
+原因: RAILS_MASTER_KEY が Render の Environment に設定されていない
+対処: config/master.key の内容を RAILS_MASTER_KEY に設定する
 ```
 
 <br>
 
-### `PG::ConnectionBad`
+### `PG::ConnectionBad` / DB に接続できない
 
 <br>
 
 ```
-原因: DATABASE_URL が正しく設定されていない
-対処: render.yaml の fromDatabase 設定を確認する
-     databases セクションの name が services の fromDatabase.name と一致しているか確認
+原因1: DATABASE_URL が間違っている（コピーの途中で切れている など）
+原因2: Neon の Compute の月の上限を使い切り、DB が止まっている
+対処: Neon のダッシュボードで Usage と、Compute の状態を確かめる
+```
+
+<br>
+
+### `ActiveRecord::ConnectionTimeoutError`（接続の空きを待ちきれない）
+
+<br>
+
+```
+原因: config/database.yml の max_connections が、Puma と GoodJob のスレッドの合計より少ない
+対処: RAILS_MAX_THREADS や GOOD_JOB_THREADS を変えたときは、max_connections が
+     計算式（Puma + 1 + 2 + GoodJob）どおりかを確かめる。テストは
+     test/integration/good_job_threads_config_test.rb
 ```
 
 <br>
@@ -337,39 +422,36 @@ MVP 期は Google Apps Script（10分おき）や UptimeRobot（5分おき）で
 <br>
 
 ```
-原因: RAILS_SERVE_STATIC_FILES が未設定
-対処: Render の Environment Variables に
-     RAILS_SERVE_STATIC_FILES=true を追加する
+原因: RAILS_SERVE_STATIC_FILES が未設定（production.rb がこの値で静的ファイルの配信を決めている）
+対処: Render の Environment に RAILS_SERVE_STATIC_FILES=true を設定する
 ```
 
 <br>
 
-### デプロイ後にマイグレーションが適用されていない
+### パスワード再設定のメールが届かない
 
 <br>
 
 ```
-原因: startCommand に db:migrate が含まれていない
-対処: render.yaml の startCommand が以下になっているか確認する
-     bin/rails db:migrate && exec bin/rails server -b 0.0.0.0
+確かめる順番:
+1. サーバーが起きているときに送ったか（スリープ中だと送信が届かないことがある）
+2. Logs の POST /password_resets で、ActiveRecord の問い合わせが2回以上あるか
+   （1回だけなら、そのアドレスのメール登録のユーザーがいない。画面には同じ「送信しました」が出る）
+3. GoodJob の Jobs に ActionMailer::MailDeliveryJob が Succeeded で残っているか
+4. Resend のダッシュボードの Emails で、Delivered になっているか
 ```
 
 <br>
 
-### 本番で seeds を実行したい場合
+### 本番の習慣テンプレートを入れ直したい
 
 <br>
 
-```bash
-# ⚠️ 通常は実行禁止。必要な場合のみ以下の手順で実行する
-
-# 1. Render Dashboard > habitflow-web > Environment
-#    SEED_IN_PRODUCTION=true を一時的に追加する
-
-# 2. Render の Shell から実行する
-bin/rails db:seed
-
-# 3. 実行後、SEED_IN_PRODUCTION を必ず削除する（誤実行防止）
+```
+Render の Shell は無料プランでは使えないため、起動時の db:seed を使う。
+1. Render の Environment で SEED_IN_PRODUCTION=true にしてデプロイする
+2. Logs で反映を確かめる（db:seed はテンプレートを「あれば更新・なければ作成」するだけで、利用者のデータは消さない）
+3. SEED_IN_PRODUCTION=false に戻す（起動のたびに DB への問い合わせが増えるため）
 ```
 
 <br>
@@ -378,4 +460,4 @@ bin/rails db:seed
 
 <br>
 
-*最終更新: 2026年3月（Issue #37 本番確認済み）*
+*最終更新: 2026年12月*

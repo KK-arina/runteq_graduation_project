@@ -1,7 +1,11 @@
-<br>
-````
-
 # HabitFlow ER図（MVP範囲のみ）
+
+> 📌 **この図について**<br>
+> MVP（2026年3月）の設計時点の ER 図です。その後の本リリースで、テーブル・カラムを多数追加しています。<br>
+> 今のテーブル構成は `db/schema.rb` と、README の「データベース設計」を参照してください。<br>
+> また、設計時点の図のため、実装とは次の点が違います。<br>
+> ・パスワードは `encrypted_password`（Devise の形）ではなく、`has_secure_password` の `password_digest` で保存している<br>
+> ・パスワードリセットは `users` の列ではなく、`password_reset_tokens` テーブル（本リリースの #F-4）で実装している
 
 <br>
 
@@ -20,7 +24,7 @@
 5. **weekly_reflection_habit_summaries** - 習慣サマリー（スナップショット）
 
 <br>
-```
+
 ```mermaid
 erDiagram
     users ||--o{ habits : "has many"
@@ -84,6 +88,7 @@ erDiagram
         datetime created_at "NOT NULL"
         datetime updated_at "NOT NULL"
     }
+```
 
 <br>
 
@@ -95,7 +100,7 @@ erDiagram
 
 <br>
 
-以下のテーブル・カラムは**MVP後**に実装します：
+以下のテーブル・カラムは**MVP後**に実装する予定でした（多くは本リリースで実装済み。実装時に名前や形を変えたものもある。例: `habit_records.value` は `numeric_value` として追加。今の構成は `db/schema.rb` を参照）：
 
 <br>
 
