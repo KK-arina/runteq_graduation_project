@@ -639,7 +639,7 @@ end
 | 対策 | 実装内容 |
 |:---|:---|
 | CSRF | Rails 標準の `authenticity_token` + ログイン時 `reset_session` |
-| XSS | ERB の自動 HTML エスケープ・CSP（nonce 方式） |
+| XSS | ERB の自動 HTML エスケープ・CSP（MVP 時点は nonce 方式。今の設定は下の ⚠️ を参照） |
 | SQL インジェクション | Active Record のプレースホルダー使用（生 SQL なし） |
 | 認可制御 | `current_user.habits.find` で他ユーザーのデータへのアクセスを遮断 |
 | セッション | `httponly: true` / `secure: true`（本番）/ `same_site: :lax` |
@@ -658,6 +658,10 @@ end
 Rails.application.config.content_security_policy_nonce_generator =
   ->(_request) { SecureRandom.base64(16) }
 ```
+
+<br>
+
+> ⚠️ **今の設定は、上のコードと逆になっています。** Turbo Drive の画面の切り替えで、新しいページのインラインスクリプトが CSP 違反で止まったため、`content_security_policy_nonce_directives = []`（nonce を使わない）にし、`script_src`・`style_src` は `:unsafe_inline` を許可しています（`script_src` には `:blob` も追加）。そのぶん XSS への守りは弱くなっており、Turbo と importmap を動かすために選んだ設定です。理由は [`lessons-learned.md`](lessons-learned.md) の「CSP の `nonce_directives` と Turbo Drive は競合する（#B-7）」、今の設定は `config/initializers/content_security_policy.rb` を見てください。
 
 <br>
 
@@ -713,6 +717,10 @@ WCAG 2.1 AA 基準に準拠しています。
 # render.yaml（抜粋）
 startCommand: bin/rails db:migrate && exec bin/rails server -b 0.0.0.0
 ```
+
+<br>
+
+> ⚠️ **今はこの方法で起動していません。** Docker のサービスでは `startCommand` が使えないため、`render.yaml` から外しました（technical-notes の 224）。今は Render の Docker Command を空欄にし、`bin/docker-entrypoint`（`db:migrate` など）と `Dockerfile` の `CMD`（`./bin/rails server`）で起動しています（[`operations.md`](operations.md) の「2. 起動の流れと Render の設定」）。
 
 <br>
 
