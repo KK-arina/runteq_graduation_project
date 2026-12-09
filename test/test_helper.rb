@@ -4,6 +4,27 @@
 # すべてのテストファイルから require される
 # =============================================================
 
+# =============================================================
+# SimpleCov（テストのカバレッジを測る）
+# =============================================================
+# 【なぜ一番上に書くのか】
+#   SimpleCov は「これから読み込まれるコード」の実行を記録する。
+#   アプリのコード（config/environment）より後に始めると、
+#   すでに読み込まれたファイルが記録されず、カバレッジが低く出てしまう。
+#
+# 【"rails" の意味】
+#   Rails 向けの設定（test/・config/・db/ を数えない、
+#   models・controllers などのグループに分けて表示する）をまとめて使う。
+#
+# 【enable_coverage :branch】
+#   行だけでなく、if / else の「どちらの道を通ったか」（分岐）も測る。
+#
+# 結果: テストのあとに coverage/index.html ができる（.gitignore 済み）。
+require "simplecov"
+SimpleCov.start "rails" do
+  enable_coverage :branch
+end
+
 ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 require "rails/test_help"
