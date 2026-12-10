@@ -1701,6 +1701,32 @@ docker compose up
 
 <br>
 
+### gem を足したあと、web が `Could not find ○○ in locally installed gems` で止まる
+
+<br>
+
+```bash
+# 【症状】
+#   docker compose up で web と css が exited with code 1 になり、
+#   Bundler::GemNotFound: Could not find simplecov-1.3.2 in locally installed gems のように出る。
+#
+# 【原因】
+#   gem は、イメージを作るとき（Dockerfile.dev の RUN bundle install）に入る。
+#   docker compose exec web bundle install で入れた gem は、そのときのコンテナの中にしかない。
+#   gem の置き場所（/usr/local/bundle）は volume にしていないため、
+#   コンテナを作り直す（docker compose down → up）と消える。
+#
+# 【直し方】Gemfile.lock が変わったら（gem を足した・上げた・git pull で変わった）、イメージを作り直す
+docker compose down
+docker compose build web
+docker compose up
+
+# 入ったかの確認（例）
+docker compose exec web bundle list | grep simplecov
+```
+
+<br>
+
 ### Tailwind CSS が反映されない
 
 <br>
