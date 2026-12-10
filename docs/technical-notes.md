@@ -4733,3 +4733,13 @@ Google の非推奨の一覧によると、2026年12月1日から `gemini-2.5-fl
 Gemini 3.x の移行ガイドは、`temperature`・`top_p`・`top_k` を既定値のまま使うよう強く勧めている。Gemini へのリクエストから `temperature: 0.7` を外した（Groq の `temperature` はそのまま）。思考の深さ（`thinkingLevel`）は指定せず、モデルの既定値を使う。`thinkingLevel` と古い `thinkingBudget` を同じリクエストで使うと 400 になるが、HabitFlow はどちらも送っていない。<br>
 テストは `ai_client_test.rb` に2つ追加した。`build_faraday_connection` を偽の接続に差し替え、`call_gemini` が送る URL と本文だけを確かめる（本物の HTTP 通信はしない）。`git stash` で修正前に戻すと、2つとも失敗することを確かめた。<br>
 外部の AI のモデルは、廃止の日より前に「自動の転送」で入れ替わることがある。Google の非推奨の一覧（https://ai.google.dev/gemini-api/docs/deprecations）と Groq のモデルの一覧を、月に1回確かめる。
+
+<br>
+
+### 238. カバレッジ（SimpleCov）を測り、テストでも N+1（Bullet）を止める
+
+<br>
+
+テストは 1110 件あったが、どこがテストで守られていないかが見えていなかった。SimpleCov を test グループに入れ、`test/test_helper.rb` の一番上（`config/environment` を読み込む前）で `SimpleCov.start "rails"` と `enable_coverage :branch` を書いた。アプリのコードより後に始めると、読み込み済みのファイルが記録されず、低く出る。導入時は行 83.54%・分岐 67.70%。テストは並列で動かしていない（`parallelize` なし）ので、結果をまとめる設定は要らない。<br>
+Bullet は development グループにだけ入っていて、テストと CI では N+1 を見ていなかった。設定も `config/environments/development.rb`（#29）と `config/initializers/bullet.rb`（#A-6・C-1）の2か所にあったので、initializer に一本化し、Bullet を読み込まない本番のために `defined?(Bullet)` で囲んだ。<br>
+テストでは、先に「記録だけ」（`bullet_logger`）で全テストを流して N+1 が 0 件であることを確かめ、わざと N+1 を起こすと検出できることも確かめてから、`Bullet.raise = true` にした。テストでは「先読みしたのに使っていない」と counter_cache は誤検知が多いので切り、N+1 だけを見る。見ているのは統合テストのリクエストだけで、モデル・ジョブのテストは対象外。

@@ -305,6 +305,16 @@ HabitFlow は「なぜ習慣が続かないのか」の**真の原因**を究明
 
 <br>
 
+### 作った理由（自分の体験から）
+
+<br>
+
+私は習慣を続けたいと思っていますが、「仕事が忙しい」「疲れていた」という表面的な言い訳で習慣が途切れ、同じパターンを繰り返していました。<br>
+既存の習慣管理アプリは記録するだけで「なぜできなかったのか」を振り返る仕組みがなく、ToDo アプリとも別々で、管理が面倒でした。<br>
+HabitFlow の最初の利用者は自分自身です。困っている本人が毎日使い込み、使いにくい所を直し続けられることを前提にしています。
+
+<br>
+
 ### 解決する課題
 
 <br>
@@ -322,6 +332,23 @@ HabitFlow は「なぜ習慣が続かないのか」の**真の原因**を究明
 1. **週次振り返り** — できなかった理由を明文化して記録
 2. **PDCA強制ロック** — 振り返りを完了しないと新しい習慣を追加できない仕組み
 3. **AI分析** — 振り返りと目標（PMVV）を Gemini（失敗したときは Groq）が分析し、「なぜ？」を掘り下げて真の原因と次の行動を提案
+
+<br>
+
+### 既存のサービスとの違い（使う人の体験として）
+
+<br>
+
+Habitica・Todoist・Notion と比べたとき、違いは「機能があるか」ではなく、次の体験にあります。
+
+<br>
+
+| 使う人の体験 | HabitFlow でそうなる仕組み |
+|:---|:---|
+| **「記録して終わり」にならない** | 先週の振り返りを完了しないと、新しい習慣を足せない（PDCA ロック）。記録と振り返りがつながる |
+| **「忙しかった」で終わらせない** | 振り返りを「直接の理由・背景・次の行動」に分けて書き、AI が「なぜ？」を掘り下げて本当の原因と次の一手を返す |
+| **目標と毎日の行動がつながる** | 目標（PMVV）から AI が習慣・タスクを提案し、採用したものがそのまま毎日の記録と週の振り返りに入る |
+| **生活のリズムで続けられる** | 1日の区切りは AM4:00（夜更かしの記録が前の日に入る）。体調不良や旅行のときはお休みモードでストリークが途切れない |
 
 <br>
 
@@ -577,6 +604,33 @@ ISSUE ごとの設計判断・実装ポイント・工夫は、以下の分割�
 
 <br>
 
+## 🧭 技術選定の理由
+
+<br>
+
+Render の無料プランで、**Redis も Background Worker も使えない**（Background Worker は最低 $7/月）という条件が、選定の出発点です。<br>
+「PostgreSQL（Neon）1つで全部まかなう」ことを軸に、次のように比べて選びました。詳しい経緯は [`docs/technical-notes.md`](docs/technical-notes.md) の番号を参照してください。
+
+<br>
+
+| 用途 | 選んだもの | 比べたもの | 選んだ理由 |
+|:---|:---|:---|:---|
+| DB | Neon（Serverless PostgreSQL） | Render の PostgreSQL | Render の無料 DB は90日で削除される。Neon は永続で無料。Render と同じ Oregon に置いて通信の時間を短くした（202） |
+| バックグラウンドジョブ | GoodJob（`:async`・Puma の Worker の中で実行） | Sidekiq・Render の Background Worker | Sidekiq は Redis が必要。Worker は有料。GoodJob は PostgreSQL だけで動き、Web のプロセスの中でジョブを動かせる（9・235） |
+| キャッシュ | Solid Cache | Redis | Redis を足さずに PostgreSQL だけでキャッシュできる（164） |
+| リアルタイム通知（Turbo Stream） | solid_cable | Redis のアダプター | 同じく PostgreSQL だけで配信できる（51） |
+| AI のレート制限 | `user_settings.last_ai_requested_at` のカラム | Redis（rack-attack 等） | 追加のインフラなし・費用 0 で、1分以内の重複リクエストを防げる（70） |
+| AI 分析 | Gemini（失敗したら Groq に切り替え） | 1社だけを使う | どちらも無料枠で使える。片方が混雑・廃止しても分析が止まらない。モデル名は環境変数で変えられる（44・237） |
+| スリープ対策 | 平日の日中だけ Google Apps Script で起こす | 外部監視で24時間起こす | 24時間起こすと Neon の無料枠（月 100 CU-時間）を使い切り、DB が止まった。見てもらう時間帯だけ起こす（230） |
+| Linter | rubocop-rails-omakase をそのまま使う | 自分でルールを細かく決める | Rails 公式の標準に合わせ、書き方の議論をなくすため。ルールを変えるときは `.rubocop.yml` に理由を書く |
+| テスト | Minitest ＋ fixtures（Rails 標準） | RSpec ＋ FactoryBot | Rails に最初から入っていて、追加の gem なしで書ける。カバレッジは SimpleCov、N+1 は Bullet で CI でも確かめる |
+
+<br>
+
+---
+
+<br>
+
 ## 🛠️ 技術スタック
 
 <br>
@@ -657,9 +711,10 @@ ISSUE ごとの設計判断・実装ポイント・工夫は、以下の分割�
 
 | ツール | 用途 |
 |:---|:---|
-| Bullet | N+1 問題の自動検出（development 環境のみ） |
+| Bullet | N+1 問題の自動検出（開発中は画面とログで知らせ、テストと CI では N+1 があると失敗にする） |
+| SimpleCov | テストのカバレッジ（行・分岐）を測る |
 | Brakeman | セキュリティ脆弱性の静的解析 |
-| RuboCop | コーディング規約チェック |
+| RuboCop | コーディング規約チェック（rubocop-rails-omakase をそのまま使用。理由は「技術選定の理由」） |
 | Capybara / Selenium | E2E テスト |
 | rack-mini-profiler | ページのSQL数・実行時間をリアルタイム表示（development 環境のみ） |
 | Dependabot | gem・Docker・GitHub Actions の依存を毎週監視し更新 PR を自動作成（GitHub 純正・無料） |
@@ -671,6 +726,114 @@ ISSUE ごとの設計判断・実装ポイント・工夫は、以下の分割�
 <br>
 
 ## 🗄️ データベース設計
+
+<br>
+
+### ER 図（2026年12月時点・アプリのテーブル）
+
+<br>
+
+GoodJob・Solid Cache・solid_cable のテーブルは、ライブラリが作るものなので省いています。カラムは主なものだけです（すべては `db/schema.rb`）。
+
+<br>
+
+```mermaid
+erDiagram
+  users ||--|| user_settings : "設定"
+  users ||--o{ habits : "習慣"
+  users ||--o{ habit_records : "記録"
+  users ||--o{ tasks : "タスク"
+  users ||--o{ weekly_reflections : "振り返り"
+  users ||--o{ user_purposes : "目標(PMVV)"
+  users ||--o| ai_user_profiles : "AI 用の傾向"
+  users ||--o{ notification_logs : "通知の記録"
+  users ||--o| password_reset_tokens : "再設定"
+  users ||--o{ remember_tokens : "ログイン保持"
+  users ||--o{ push_subscriptions : "プッシュ購読"
+  habits ||--o{ habit_records : "日ごとの記録"
+  habits ||--o{ habit_excluded_days : "やらない曜日"
+  habits |o--o{ tasks : "関連する習慣"
+  weekly_reflections ||--o{ weekly_reflection_habit_summaries : "習慣の結果の写し"
+  weekly_reflections ||--o{ weekly_reflection_task_summaries : "タスクの結果の写し"
+  habits |o--o{ weekly_reflection_habit_summaries : "元の習慣"
+  tasks |o--o{ weekly_reflection_task_summaries : "元のタスク"
+  weekly_reflections ||--o{ ai_analyses : "振り返りの分析"
+  user_purposes ||--o{ ai_analyses : "目標の分析"
+
+  users {
+    string email "退会していない人の中で一意"
+    string password_digest
+    string provider "ログインの方法"
+    datetime deleted_at "退会（論理削除）"
+    datetime last_active_at
+  }
+  habits {
+    string name
+    integer measurement_type "チェック型 / 数値型"
+    integer weekly_target
+    integer current_streak
+    datetime archived_at
+    datetime deleted_at
+  }
+  habit_records {
+    date record_date "AM4:00 区切り"
+    boolean completed
+    decimal numeric_value
+    text memo
+  }
+  tasks {
+    string title
+    integer priority "Must / Should / Could"
+    datetime scheduled_at "アラーム"
+    boolean ai_generated
+    datetime deleted_at
+  }
+  weekly_reflections {
+    date week_start_date
+    text direct_reason
+    text background_situation
+    text next_action
+    integer mood
+    datetime completed_at "PDCA ロックの解除"
+  }
+  weekly_reflection_habit_summaries {
+    string habit_name "その週の写し"
+    integer weekly_target
+    decimal achievement_rate
+  }
+  user_purposes {
+    text purpose
+    text mission
+    text vision
+    text value
+    integer analysis_state
+  }
+  ai_analyses {
+    integer analysis_type
+    text root_cause
+    jsonb actions_json "提案"
+    boolean is_latest
+    string ai_model_name
+  }
+```
+
+<br>
+
+### 設計の意図
+
+<br>
+
+| 設計 | 理由 |
+|:---|:---|
+| `habit_records` に「ユーザー・習慣・日付」の一意制約 | 同じ日の記録が二重にできないことを DB で保証する。日付は AM4:00 区切りで決める |
+| `weekly_reflections` に「ユーザー・週の始まり」の一意制約 | 1週間に振り返りは1つ。PDCA ロックの判定（先週の振り返りが完了しているか）を1件で決められる |
+| 振り返りの結果を `*_summaries` に**写して**残す | あとで習慣の名前や目標を変えたり消したりしても、その週の振り返りの内容が変わらないようにする。元の習慣・タスクが消えたら `nullify`（写しは残る） |
+| 習慣・タスク・ユーザーは `deleted_at` で論理削除 | 過去の記録や振り返りを壊さずに消せる。メールアドレスの一意制約は「退会していない人」だけに付け、退会後に同じアドレスで登録し直せる |
+| `ai_analyses.is_latest` に部分一意インデックス | 最新の分析は1件に保ちつつ、過去の分析も消さずに残す |
+| トークンは `token_digest`（ハッシュ）だけを保存 | パスワード再設定・ログイン保持のトークンが DB から漏れても、そのままでは使えない |
+| ユーザーの設定を `user_settings` に分ける | 通知・お休みモード・AI の回数など、増え続ける設定を `users`（認証の情報）と分ける |
+| ユーザーに属するデータは外部キーで `on_delete: :cascade` | ユーザーを物理削除したとき、持ち主のいないデータを残さない |
+| キャッシュ・ジョブ・リアルタイム配信も同じ PostgreSQL | Redis を使わない（「技術選定の理由」を参照） |
 
 <br>
 
@@ -1026,6 +1189,25 @@ PDCAロックが解除される → 来週も習慣を追加・管理できる
 
 <br>
 
+## 🙅 入れなかった機能・やらないと決めたこと
+
+<br>
+
+| やらないこと | 理由 | 代わりにしたこと |
+|:---|:---|:---|
+| 24時間起こしておく（常時起動） | Neon の無料枠を使い切り、DB が止まった（2026年10月） | 平日の 9 時〜19 時だけ起こす。夜の定期ジョブの前は GitHub Actions で起こす（205・230） |
+| Redis・Sidekiq・Background Worker | Render の無料プランでは使えない・有料 | GoodJob・Solid Cache・solid_cable を PostgreSQL だけで動かす |
+| GoodJob の LISTEN/NOTIFY | 同じプロセスで登録したジョブはすぐ動き、ほかは30秒ごとに拾われるので、通知がなくても遅れない。接続を1つ持ち続けずに済む | `enable_listen_notify = false`（204） |
+| Gemini の思考の深さ（`thinkingLevel`）の指定 | モデルの既定値で十分な結果が出ている。変える量を最小にする | 既定値のまま使う（237） |
+| Neon の自動バックアップ（有料プラン） | ポートフォリオの規模では費用に見合わない | Docker の `pg_dump` で手動バックアップ（[`docs/logging_and_backup.md`](docs/logging_and_backup.md)） |
+| RSpec・FactoryBot | Rails 標準の Minitest と fixtures で足りている | Minitest ＋ fixtures。カバレッジは SimpleCov |
+
+<br>
+
+---
+
+<br>
+
 ## ⚠️ 既知の制限事項
 
 <br>
@@ -1279,6 +1461,17 @@ docker compose exec web bin/rails test
 
 <br>
 
+### カバレッジと N+1 の検出
+
+<br>
+
+| 項目 | 内容 |
+|:---|:---|
+| カバレッジ（SimpleCov） | 行 83.54%（2761 / 3305）・分岐 67.70%（717 / 1059）（2026年12月導入時）。テストのあとに `coverage/index.html` ができる |
+| N+1（Bullet） | 統合テストのリクエストで N+1 があると、そのテストが失敗する（CI でも止まる）。導入時は 0 件 |
+
+<br>
+
 ### テストファイル構成
 
 <br>
@@ -1504,6 +1697,32 @@ kill -9 <PID>
 # ⚠️ -v オプションで DB データも削除されるため注意
 docker compose down -v
 docker compose up
+```
+
+<br>
+
+### gem を足したあと、web が `Could not find ○○ in locally installed gems` で止まる
+
+<br>
+
+```bash
+# 【症状】
+#   docker compose up で web と css が exited with code 1 になり、
+#   Bundler::GemNotFound: Could not find simplecov-1.3.2 in locally installed gems のように出る。
+#
+# 【原因】
+#   gem は、イメージを作るとき（Dockerfile.dev の RUN bundle install）に入る。
+#   docker compose exec web bundle install で入れた gem は、そのときのコンテナの中にしかない。
+#   gem の置き場所（/usr/local/bundle）は volume にしていないため、
+#   コンテナを作り直す（docker compose down → up）と消える。
+#
+# 【直し方】Gemfile.lock が変わったら（gem を足した・上げた・git pull で変わった）、イメージを作り直す
+docker compose down
+docker compose build web
+docker compose up
+
+# 入ったかの確認（例）
+docker compose exec web bundle list | grep simplecov
 ```
 
 <br>

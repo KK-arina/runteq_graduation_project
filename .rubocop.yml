@@ -1,4 +1,12 @@
 # Omakase Ruby styling for Rails
+#
+# 【方針】rubocop-rails-omakase（Rails 公式の標準のルール）をそのまま使う。
+#   - 書き方の好みで議論せず、レビューをロジックの確認に集中させるため。
+#   - Rails の新しいアプリと同じ書き方になり、Rails のガイドや生成されるコードと揃う。
+#   - CI（lint）で bin/rubocop を実行し、違反があればマージしない。
+# 【ルールを変えるとき】
+#   下の例のように上書きし、「なぜ変えたか」をコメントで残す。
+#   （2026年12月時点で、変えているルールはない）
 inherit_gem: { rubocop-rails-omakase: rubocop.yml }
 
 # Overwrite or add rules to create your own house style
