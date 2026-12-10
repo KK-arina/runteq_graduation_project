@@ -609,7 +609,7 @@ ISSUE ごとの設計判断・実装ポイント・工夫は、以下の分割�
 <br>
 
 Render の無料プランで、**Redis も Background Worker も使えない**（Background Worker は最低 $7/月）という条件が、選定の出発点です。<br>
-「PostgreSQL（Neon）1つで全部まかなう」ことを軸に、次のように比べて選びました。詳しい経緯は [`docs/technical-notes.md`](docs/technical-notes.md) の番号を参照してください。
+「PostgreSQL（Neon）1つで全部まかなう」ことを軸に、次のように選びました（ほかの候補と比べたものは、その候補も書いています）。詳しい経緯は [`docs/technical-notes.md`](docs/technical-notes.md) の番号を参照してください。
 
 <br>
 
@@ -622,8 +622,8 @@ Render の無料プランで、**Redis も Background Worker も使えない**�
 | AI のレート制限 | `user_settings.last_ai_requested_at` のカラム | Redis（rack-attack 等） | 追加のインフラなし・費用 0 で、1分以内の重複リクエストを防げる（70） |
 | AI 分析 | Gemini（失敗したら Groq に切り替え） | 1社だけを使う | どちらも無料枠で使える。片方が混雑・廃止しても分析が止まらない。モデル名は環境変数で変えられる（44・237） |
 | スリープ対策 | 平日の日中だけ Google Apps Script で起こす | 外部監視で24時間起こす | 24時間起こすと Neon の無料枠（月 100 CU-時間）を使い切り、DB が止まった。見てもらう時間帯だけ起こす（230） |
-| Linter | rubocop-rails-omakase をそのまま使う | 自分でルールを細かく決める | Rails 公式の標準に合わせ、書き方の議論をなくすため。ルールを変えるときは `.rubocop.yml` に理由を書く |
-| テスト | Minitest ＋ fixtures（Rails 標準） | RSpec ＋ FactoryBot | Rails に最初から入っていて、追加の gem なしで書ける。カバレッジは SimpleCov、N+1 は Bullet で CI でも確かめる |
+| Linter | rubocop-rails-omakase（Rails 標準） | （ほかとは比べていない） | Rails が新しいアプリに最初から入れる設定をそのまま使った。CI の lint で違反があればマージしない。ルールを変えるときは `.rubocop.yml` に理由を書く |
+| テスト | Minitest ＋ fixtures（Rails 標準） | （ほかとは比べていない） | Rails に最初から入っている仕組みをそのまま使った。カバレッジは SimpleCov、N+1 は Bullet で CI でも確かめる |
 
 <br>
 
@@ -714,7 +714,7 @@ Render の無料プランで、**Redis も Background Worker も使えない**�
 | Bullet | N+1 問題の自動検出（開発中は画面とログで知らせ、テストと CI では N+1 があると失敗にする） |
 | SimpleCov | テストのカバレッジ（行・分岐）を測る |
 | Brakeman | セキュリティ脆弱性の静的解析 |
-| RuboCop | コーディング規約チェック（rubocop-rails-omakase をそのまま使用。理由は「技術選定の理由」） |
+| RuboCop | コーディング規約チェック（Rails が最初から入れる rubocop-rails-omakase をそのまま使用） |
 | Capybara / Selenium | E2E テスト |
 | rack-mini-profiler | ページのSQL数・実行時間をリアルタイム表示（development 環境のみ） |
 | Dependabot | gem・Docker・GitHub Actions の依存を毎週監視し更新 PR を自動作成（GitHub 純正・無料） |
@@ -1200,7 +1200,6 @@ PDCAロックが解除される → 来週も習慣を追加・管理できる
 | GoodJob の LISTEN/NOTIFY | 同じプロセスで登録したジョブはすぐ動き、ほかは30秒ごとに拾われるので、通知がなくても遅れない。接続を1つ持ち続けずに済む | `enable_listen_notify = false`（204） |
 | Gemini の思考の深さ（`thinkingLevel`）の指定 | モデルの既定値で十分な結果が出ている。変える量を最小にする | 既定値のまま使う（237） |
 | Neon の自動バックアップ（有料プラン） | ポートフォリオの規模では費用に見合わない | Docker の `pg_dump` で手動バックアップ（[`docs/logging_and_backup.md`](docs/logging_and_backup.md)） |
-| RSpec・FactoryBot | Rails 標準の Minitest と fixtures で足りている | Minitest ＋ fixtures。カバレッジは SimpleCov |
 
 <br>
 
