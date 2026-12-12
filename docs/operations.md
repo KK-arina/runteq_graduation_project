@@ -308,6 +308,17 @@ Render のサービスの画面 → **Manual Deploy** → 「Deploy latest commi
 
 <br>
 
+**Google から「Your script, habitflow, has recently failed to finish successfully」のメールが来たとき**
+
+<br>
+
+- エラーの文が `We're sorry, a server error occurred. Please wait a bit and try again.` なら、Google 側（Apps Script を動かすサーバー）の一時的なエラー。HabitFlow や Render のエラーではない
+- 止まった時刻が時間外（平日の 9:00 より前・19:00 以降、土日）なら、`keepAwake` は `/up` にアクセスする前に終わる時刻なので、Render とは関係がない（例：2026-12-11 7:43・2026-12-12 5:13。どちらも約8分かかってから止まった）
+- 「実行数」で、そのあとの実行が「完了」になっていれば、何もしなくてよい
+- 平日の日中に何日も続けて止まるときだけ、「実行数」のエラーの内容と、Render の Logs に `GET "/up"` が届いているかを確かめる
+
+<br>
+
 ---
 
 <br>
