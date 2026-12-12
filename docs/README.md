@@ -106,3 +106,4 @@
 | 2026-12-08 | 冒頭と「読む順序」を開発・運用向けに更新・MVP 期の資料（ER 図・テーブル定義・architecture）に今の設定との違いを注記・technical-notes 9 / 202・lessons-learned の Puma の Worker 数の記述を修正 |
 | 2026-12-08 | Gemini のモデルを gemini-3.5-flash-lite に変更したことを README・features・technical-notes（237）・lessons-learned・.env.example に反映 |
 | 2026-12-10 | technical-notes に 238（SimpleCov・Bullet）を追加。ルートの README に「作った理由」「既存のサービスとの違い」「技術選定の理由」「ER 図と設計の意図」「入れなかった機能」を追加 |
+| 2026-12-12 | スリープ対策の時間帯を、平日 9:00〜19:00 から毎日 6:00〜9:30・19:30〜23:00 に変更（technical-notes 239・lessons-learned）。README・operations・user_guide・features を更新 |
