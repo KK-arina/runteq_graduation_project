@@ -6628,7 +6628,7 @@ ISSUE原文は `Date.today.cweek` だったが、これは本アプリの2つの
 
 - **本番のみ有効**: `SENTRY_DSN` が設定された本番環境でのみ初期化。開発・テストでは無効（無料枠を本番専用に温存）。<br>
 - **ノイズ除外**: 404系（`RecordNotFound` / `RoutingError`）は送信せず、LINE の想定内失敗（Bot未友達追加400・レート上限429）も除外。<br>
-- **PII 保護**: `send_default_pii = false`。ユーザー識別は `user.id` のみで、メールアドレス等は送らない。<br>
+- **PII 保護**: `send_default_pii = false`（2026年12月の Sentry 7 で `data_collection` に変更し、IP アドレス・Cookie・URL のパラメータ・本文・ジョブの引数・SQL の値を集めない）。ユーザー識別は `user.id` のみで、メールアドレス等は送らない。<br>
 - **Performance Monitoring**: `traces_sample_rate 0.1`（本番の10%）。<br>
 - **Release Tracking**: Render が自動提供する `RENDER_GIT_COMMIT` をリリースに紐付け、不具合とデプロイの相関を追跡。
 
@@ -7256,6 +7256,8 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 | `good_job` | 4.24.1 に更新。追加のマイグレーション（20個）を作成 | technical-notes の 232 |
 | `good_job` | 4.24.2 に更新（追加のマイグレーションなし）。ジョブを予定の時刻（scheduled_at）の順に取り出す設定に切り替え | technical-notes の 240 |
 | `crass` | 1.0.10 に更新（CSS のサニタイザーをすり抜けられる脆弱性 GHSA-r354-rvfx-wqvc） | technical-notes の 240 |
+| `bootsnap` / `omniauth` | 1.27.0 / 2.4.3 に更新。本番で Google・LINE のログインを確認 | — |
+| `sentry-ruby` / `sentry-rails` | 7.3.0 に更新（メジャーの更新）。`data_collection` で個人の情報を集めず、Logs には送らない | technical-notes の 241 |
 | `sentry-ruby` / `sentry-rails` | 6.7.0 に更新 | technical-notes の 232 |
 
 <br>

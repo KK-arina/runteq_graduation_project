@@ -4765,3 +4765,15 @@ Dependabot が、Sentry 6.7.0 → 7.3.0 の PR と、good_job 4.24.2・faraday 2
 good_job 4.24.2 は `good_job:update` を実行しても、新しいマイグレーションは出なかった（すべて identical か skip）。<br>
 4.24.2 から、「次のメジャーの版で、ジョブを取り出す順番を created_at から scheduled_at に変える」という DEPRECATION の警告が出るようになった。HabitFlow はタスクのアラームのように `wait_until` で時刻を決めたジョブを使うので、予定の時刻の順のほうが合っている。`config.good_job.dequeue_query_sort = :scheduled_at` にして、今のうちに切り替えた。この順で探すインデックス（`index_good_jobs_for_candidate_dequeue_unlocked`）は既にある。テストは `good_job_dequeue_sort_config_test.rb`（設定の前に失敗することを確認）。<br>
 あわせて bundle-audit で、Rails の HTML のサニタイザーが内部で使う crass 1.0.9 に脆弱性（GHSA-r354-rvfx-wqvc）が見つかったので、1.0.10 に上げた。faraday を上げたので、手元から Gemini を1回呼んで動くことを確かめた。
+
+<br>
+
+### 241. Sentry 7.3 への更新（send_default_pii → data_collection・Logs に送らない・initialized? でそろえる）
+
+<br>
+
+Sentry 7 はメジャーの更新で、7.0 から Logs と Metrics が初めから有効になり、`enable_logs`・`enable_metrics` は無くなった。`send_default_pii` は非推奨になり、集める情報を種類ごとに決める `data_collection` に変わった（どちらも初めは「集めない」側）。7.1 で Rails の構造化ログは初めは無効に戻った。<br>
+CI はテストの環境に SENTRY_DSN がないため Sentry を初期化せず、Dependabot の PR（#325）が緑でも設定の確認にはならない。そこで自分のブランチで、Gemfile を `~> 7.3` にして `bundle update --conservative sentry-ruby sentry-rails` で上げた。<br>
+`config/initializers/sentry.rb` の設定を `SENTRY_SETTINGS`（lambda）に分け、`Sentry.init(&SENTRY_SETTINGS) if ENV["SENTRY_DSN"].present?` にした。テストから新しい `Sentry::Configuration` に当てて、中身を確かめられる（`sentry_settings_test.rb`。設定を分ける前は NameError で失敗することを確認）。<br>
+`send_default_pii = false` を消し、`data_collection` の `user_info`・`cookies`・`url_query_params`・`http_bodies`・`queues`・`database_query_data` を「集めない」とはっきり書いた。名前は、入った 7.3.0 の `Sentry::DataCollection` で書けて読めることを先に確かめた（`cookies`・`url_query_params` は false を入れると `mode: :off` の KeyValueCollection になる）。Logs は止める設定が無いため、`before_send_log` で nil を返して捨てる。ダミーの DSN を渡して起動し、警告が出ないことも確かめた。<br>
+あわせて、`habit_record_save_service.rb` と `ai_client.rb` が `defined?(Sentry)` で判定していたのを、ほかのファイルと同じ `Sentry.initialized?` にそろえた。Sentry の gem はどの環境でも読み込まれるので `defined?` は常に true になり、テストや開発でも `capture_exception` を呼んで「Sentry 通知完了」とログに出ていた。`ai_client_test.rb` に、初期化されていないときは呼ばないことのテストを足した（直す前に失敗することを確認）。

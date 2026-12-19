@@ -382,13 +382,15 @@ class AiClient
   # notify_sentry(exception, level:, extra: {})
   # ----------------------------------------------------------
   # Sentry に例外を通知するヘルパーメソッド。
-  # Sentry gem がない環境でもエラーを起こさず動作する（ログだけ出す）。
+  # Sentry が動いていない環境（本番以外）では、ログだけ出す。
   #
-  # 【defined?(Sentry) で判定する理由】
-  #   I-5（Sentry導入）タスク完了前でも安全に動作する。
-  #   導入後は自動的に Sentry 通知が有効になる。
+  # 【Sentry.initialized? で判定する理由】（2026-12 修正・以前は defined?(Sentry)）
+  #   以前は I-5（Sentry 導入）より前でも動くように defined?(Sentry) で判定していた。
+  #   今は Sentry の gem がどの環境でも読み込まれるので defined? は常に true になり、
+  #   テストや開発でも capture_exception を呼んで「Sentry 通知完了」とログに出ていた。
+  #   ほかのファイルと同じく、本番で Sentry が初期化されているときだけ送る。
   def notify_sentry(exception, level: :error, extra: {})
-    if defined?(Sentry)
+    if Sentry.initialized?
       Sentry.capture_exception(
         exception,
         level: level,
@@ -399,7 +401,7 @@ class AiClient
       )
       Rails.logger.info "[AiClient] Sentry 通知完了: level=#{level}, #{exception.class}"
     else
-      Rails.logger.warn "[AiClient] Sentry 未導入のためログのみ: [#{level.upcase}] #{exception.class} - #{exception.message}"
+      Rails.logger.warn "[AiClient] Sentry が動いていない（本番以外）ためログのみ: [#{level.upcase}] #{exception.class} - #{exception.message}"
     end
   end
 end

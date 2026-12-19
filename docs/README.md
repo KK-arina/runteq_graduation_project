@@ -108,3 +108,4 @@
 | 2026-12-10 | technical-notes に 238（SimpleCov・Bullet）を追加。ルートの README に「作った理由」「既存のサービスとの違い」「技術選定の理由」「ER 図と設計の意図」「入れなかった機能」を追加 |
 | 2026-12-12 | スリープ対策の時間帯を、平日 9:00〜19:00 から毎日 6:00〜9:30・19:30〜23:00 に変更（technical-notes 239・lessons-learned）。README・operations・user_guide・features を更新 |
 | 2026-12-19 | gem の更新（good_job 4.24.2 ほか）・crass の脆弱性対応・GoodJob の dequeue_query_sort を technical-notes（240）・features に追記。README の版・テスト件数・改善の一覧、logging_and_backup のログの例を更新 |
+| 2026-12-19 | Sentry 7.3 への更新（data_collection・Logs に送らない）と Sentry.initialized? へのそろえを technical-notes（241）・features に追記。README の版・テスト件数・改善の一覧を更新 |
