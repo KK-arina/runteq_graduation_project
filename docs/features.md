@@ -7254,6 +7254,8 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 | `rack` | 3.2.9 に更新。ログイン・記録・CSV・Google / LINE ログインまで確認 | technical-notes の 227 |
 | `oauth2` | 2.1.0 に更新。Bundler が古い版へ下げていたため、Gemfile に下限を書いた | technical-notes の 228 |
 | `good_job` | 4.24.1 に更新。追加のマイグレーション（20個）を作成 | technical-notes の 232 |
+| `good_job` | 4.24.2 に更新（追加のマイグレーションなし）。ジョブを予定の時刻（scheduled_at）の順に取り出す設定に切り替え | technical-notes の 240 |
+| `crass` | 1.0.10 に更新（CSS のサニタイザーをすり抜けられる脆弱性 GHSA-r354-rvfx-wqvc） | technical-notes の 240 |
 | `sentry-ruby` / `sentry-rails` | 6.7.0 に更新 | technical-notes の 232 |
 
 <br>

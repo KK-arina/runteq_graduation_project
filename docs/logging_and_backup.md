@@ -143,11 +143,11 @@ tail -f log/development.log
 ### GoodJob の起動のログ（正常）
 
 ```
-[GoodJob] [1] GoodJob 4.24.1 started scheduler with queues=* max_threads=2.
+[GoodJob] [1] GoodJob 4.24.2 started scheduler with queues=* max_threads=2.
 [GoodJob] [1] GoodJob shutting down scheduler...
 [GoodJob] [1] GoodJob scheduler is shut down.
-[GoodJob] [50] GoodJob 4.24.1 started scheduler with queues=* max_threads=2.
-[GoodJob] [55] GoodJob 4.24.1 started scheduler with queues=* max_threads=2.
+[GoodJob] [50] GoodJob 4.24.2 started scheduler with queues=* max_threads=2.
+[GoodJob] [55] GoodJob 4.24.2 started scheduler with queues=* max_threads=2.
 ```
 
 `[1]` は Puma の親プロセスです。fork の前に親で止まり、2つの Worker（`[50]`・`[55]`）の中で動き直していれば正常です（technical-notes の 235）。

@@ -4754,3 +4754,14 @@ Bullet は development グループにだけ入っていて、テストと CI �
 Apps Script の `keepAwake` は、時間帯を `[時, 分]` の一覧（`WINDOWS`）で持ち、「0:00 から何分たったか」で比べる（30分の区切りを扱うため）。トリガーは今までどおり10分おきで、時間外は `/up` にアクセスせずに終わる。`WEEKDAYS_ONLY = false` で土日も起こす。<br>
 Neon の見込み：朝 約3時間40分（最後のアクセスから Render が止まるまでの約15分を含む）＋ 夜 約3時間40分 ＋ 夜の定期ジョブ 約50分 ＝ 1日 約8時間10分。0.25 CU × 30.4日で、月 約62 CU-時間。毎日にすると平日だけより日数が増えるため、時間帯の長さを合わせて 7 時間にし、平日 9:00〜19:00 のとき（月 約63）と同じくらいに抑えた（夜を 18:00 からにすると約70）。<br>
 同じ日に、Apps Script の失敗のメール（Google 側の一時的なエラー）が届いたときの見分け方を operations.md に書いた。
+
+<br>
+
+### 240. GoodJob 4.24.2 の更新と、ジョブを取り出す順番（dequeue_query_sort）
+
+<br>
+
+Dependabot が、Sentry 6.7.0 → 7.3.0 の PR と、good_job 4.24.2・faraday 2.16.0・resend・pg などの PR を作った。どちらも Gemfile.lock に、`nokogiri (1.19.7)`・`mini_portile2` のような `x86_64-linux` の付かない版の行を足していた（PLATFORMS は変わっていない）。#303 と同じように Dependabot の PR は閉じ、手元で `bundle update --conservative` で名前を挙げた gem だけを上げた。Sentry 7 はメジャーの更新（Logs・Metrics が初めから有効、`send_default_pii` が非推奨）なので、別に進める。<br>
+good_job 4.24.2 は `good_job:update` を実行しても、新しいマイグレーションは出なかった（すべて identical か skip）。<br>
+4.24.2 から、「次のメジャーの版で、ジョブを取り出す順番を created_at から scheduled_at に変える」という DEPRECATION の警告が出るようになった。HabitFlow はタスクのアラームのように `wait_until` で時刻を決めたジョブを使うので、予定の時刻の順のほうが合っている。`config.good_job.dequeue_query_sort = :scheduled_at` にして、今のうちに切り替えた。この順で探すインデックス（`index_good_jobs_for_candidate_dequeue_unlocked`）は既にある。テストは `good_job_dequeue_sort_config_test.rb`（設定の前に失敗することを確認）。<br>
+あわせて bundle-audit で、Rails の HTML のサニタイザーが内部で使う crass 1.0.9 に脆弱性（GHSA-r354-rvfx-wqvc）が見つかったので、1.0.10 に上げた。faraday を上げたので、手元から Gemini を1回呼んで動くことを確かめた。

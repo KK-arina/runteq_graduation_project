@@ -141,7 +141,7 @@ flowchart LR
 | データベース | Neon Serverless PostgreSQL 16（永続・無料・Oregon・0.25 CU 固定・直接の接続） |
 | デプロイ | GitHub の `main` ブランチへの Push で自動実行（Auto-Deploy: On Commit） |
 | Web サーバー | Puma 7.2.4（Worker: 2 / Thread: 3 / Cluster mode・`preload_app!`） |
-| バックグラウンドジョブ | GoodJob 4.24.1（`:async` モード。Puma の各 Worker の中で、スレッド 2 で実行） |
+| バックグラウンドジョブ | GoodJob 4.24.2（`:async` モード。Puma の各 Worker の中で、スレッド 2 で実行） |
 
 <br>
 
@@ -289,6 +289,7 @@ flowchart LR
 | GoodJob のスレッド数の設定と DB の接続数（`max_connections`）の計算 | 2026-12-08 | fix/good-job-threads-config |
 | Puma の cluster mode で GoodJob を fork の前後で止めて起こし直す（デプロイが終わらない不具合の修正） | 2026-12-08 | fix/puma-good-job-fork |
 | 開発環境で Tailwind の watch が止まり、web のコンテナまで止まる不具合の修正 | 2026-12-08 | fix/tailwind-watch-always |
+| gem の更新（good_job 4.24.2・faraday・resend・pg など）・crass の脆弱性対応（1.0.10）・GoodJob のジョブを予定の時刻の順に取り出す | 2026-12-19 | chore/gem-safe-updates-2026-12 |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -656,7 +657,7 @@ Render の無料プランで、**Redis も Background Worker も使えない**�
 | 技術 | 用途 | ISSUE | 状態 |
 |:---|:---|:---|:---:|
 | Neon Serverless Postgres | 永続無料 DB（Render 内蔵 DB の90日削除回避・Oregon・直接の接続） | #A-2 | ✅ 完了 |
-| GoodJob 4.24.1 | バックグラウンドジョブ（AI分析・通知・ストリーク計算・:async モードで Puma の各 Worker の中で実行・スレッド 2） | #A-3 | ✅ 完了 |
+| GoodJob 4.24.2 | バックグラウンドジョブ（AI分析・通知・ストリーク計算・:async モードで Puma の各 Worker の中で実行・スレッド 2・予定の時刻の順に取り出す） | #A-3 | ✅ 完了 |
 | Resend | メール送信（パスワードリセット・週次レポート） | #A-4 #G-2 | ✅ 完了 |
 | letter_opener_web | 開発環境メールプレビュー（Docker対応） | #A-4 #F-4 | ✅ 完了 |
 | habit_templates マスタデータ | オンボーディング用習慣テンプレート（18件） | #A-5 | ✅ 完了 |
@@ -1454,7 +1455,7 @@ docker compose exec web bin/rails test
 <br>
 
 ```
-1110 runs, 3201 assertions, 0 failures, 0 errors, 0 skips
+1111 runs, 3202 assertions, 0 failures, 0 errors, 0 skips
 
 ```
 
@@ -1633,7 +1634,7 @@ docker compose exec web bin/rails test
 | `sentry_defer_loading_test.rb` / `sentry_source_map_test.rb` | Sentry の defer 読み込み・ソースマップ |
 | `missing_javascript_file_test.rb` | 存在しない `.js` の URL が 500 にならない |
 | `active_storage_config_test.rb` | 画像変換（variant）を使わない設定 |
-| `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`）・スレッド数と DB の接続数 |
+| `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` / `good_job_dequeue_sort_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`）・スレッド数と DB の接続数・ジョブを取り出す順番（scheduled_at） |
 | `puma_config_test.rb` | Puma の cluster mode と GoodJob の fork 前後の処理 |
 | `wake_render_workflow_test.rb` | `wake_render.yml` の設定（API と手動でだけ起動・権限なし・打ち切り） |
 
