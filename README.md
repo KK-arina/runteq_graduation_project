@@ -290,6 +290,8 @@ flowchart LR
 | Puma の cluster mode で GoodJob を fork の前後で止めて起こし直す（デプロイが終わらない不具合の修正） | 2026-12-08 | fix/puma-good-job-fork |
 | 開発環境で Tailwind の watch が止まり、web のコンテナまで止まる不具合の修正 | 2026-12-08 | fix/tailwind-watch-always |
 | gem の更新（good_job 4.24.2・faraday・resend・pg など）・crass の脆弱性対応（1.0.10）・GoodJob のジョブを予定の時刻の順に取り出す | 2026-12-19 | chore/gem-safe-updates-2026-12 |
+| bootsnap 1.27.0・omniauth 2.4.3 への更新 | 2026-12-19 | chore/gem-updates-bootsnap-omniauth |
+| Sentry 7.3 への更新（send_default_pii を data_collection に・Logs に送らない）・Sentry に送るかを Sentry.initialized? でそろえる | 2026-12-19 | chore/sentry-7 |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -670,7 +672,7 @@ Render の無料プランで、**Redis も Background Worker も使えない**�
 | Groq API（openai/gpt-oss-120b） | AI分析フォールバックプロバイダ | #D-2 / #D-4 | ✅ 完了（#D-2）|
 | Solid Cache 1.0.10 | Redis不要のキャッシュ（ダッシュボード/グラフ/AI分析結果・単一DB構成） | #I-6 | ✅ 完了 |
 | Solid Cable 3.0.12 | Redis不要の Action Cable アダプタ（DB ベース・cable.yml で primary と同一 DB を使用） | #I-6 | ✅ 完了 |
-| Sentry（sentry-ruby / sentry-rails 6.7.0） | エラー監視・本番ログ基盤（Rails / AI / GoodJob / JS の例外を捕捉） | #I-5 | ✅ 完了 |
+| Sentry（sentry-ruby / sentry-rails 7.3.0） | エラー監視・本番ログ基盤（Rails / AI / GoodJob / JS の例外を捕捉） | #I-5 | ✅ 完了 |
 | acts_as_list | 習慣の並び替え | #B-6 | ✅ 完了 |
 | Chart.js v4（UMDビルド） | グラフ可視化（折れ線・棒グラフ） | #H-4 | ✅ 完了 |
 | bundler-audit | gem の既知脆弱性スキャン（`bundle exec bundle-audit`） | #I-3 | ✅ 完了 |
@@ -1455,7 +1457,7 @@ docker compose exec web bin/rails test
 <br>
 
 ```
-1111 runs, 3202 assertions, 0 failures, 0 errors, 0 skips
+1115 runs, 3213 assertions, 0 failures, 0 errors, 0 skips
 
 ```
 
@@ -1631,7 +1633,7 @@ docker compose exec web bin/rails test
 | `stale_csrf_token_test.rb` / `logout_stale_token_test.rb` | 古い画面からの送信（CSRF）の案内・古い画面からのログアウト |
 | `pwa_home_screen_test.rb` / `dashboard_install_banner_test.rb` | ホーム画面に追加（PWA）・ダッシュボードの案内バナー |
 | `lazy_loaded_libraries_test.rb` / `stimulus_controller_imports_test.rb` / `inline_link_underline_test.rb` | ライブラリの読み込み・コントローラーの import・文中リンクの下線（Lighthouse） |
-| `sentry_defer_loading_test.rb` / `sentry_source_map_test.rb` | Sentry の defer 読み込み・ソースマップ |
+| `sentry_defer_loading_test.rb` / `sentry_source_map_test.rb` / `sentry_settings_test.rb` | Sentry の defer 読み込み・ソースマップ・Sentry 7 の設定（個人の情報を集めない・Logs に送らない） |
 | `missing_javascript_file_test.rb` | 存在しない `.js` の URL が 500 にならない |
 | `active_storage_config_test.rb` | 画像変換（variant）を使わない設定 |
 | `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` / `good_job_dequeue_sort_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`）・スレッド数と DB の接続数・ジョブを取り出す順番（scheduled_at） |
