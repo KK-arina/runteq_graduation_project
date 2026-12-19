@@ -233,15 +233,17 @@ gem "resend"
 #   AiClient は既に Sentry.capture_exception を呼ぶ実装（D-11）になっているため、
 #   この gem を入れるだけで AI API エラーの通知も自動で有効になる。
 #
-# 【なぜ ~> 6.6 で固定するのか】
-#   最新安定版は 6.6.2（2026年6月9日・MITライセンス・無料）。
-#   ~> 6.6 は「6.6 以上 7.0 未満」を許可し、7.0 への破壊的変更を自動で
-#   取り込まないようにする。必要 Ruby は >= 2.7（本アプリは 3.4.7）、
-#   sentry-rails は railties >= 5.2 依存のため Rails 8.1 でも問題なく動作する。
-#   ネイティブ拡張を持たない純 Ruby gem なので、Gemfile.lock の
-#   PLATFORMS（x86_64-linux 系）でもビルド不要でインストールできる。
-gem "sentry-ruby", "~> 6.7"
-gem "sentry-rails", "~> 6.7"
+# 【なぜ ~> 7.3 にするのか】（2026-12 に 6.7 から変更）
+#   ~> 7.3 は「7.3 以上 8.0 未満」を許可し、8.0 への破壊的変更を自動で取り込まないようにする。
+#   7.0 で、Logs と Metrics が初めから有効になり、send_default_pii が非推奨になって
+#   data_collection に変わった。HabitFlow は config/initializers/sentry.rb で
+#   個人の情報を集めない設定を data_collection で書き、Logs には送らないようにしている。
+#   7.3 で GoodJob への対応と、ジョブの引数の扱いの修正が入った。
+#   必要 Ruby は >= 2.7（本アプリは 3.4.13）、sentry-rails は railties >= 5.2 依存のため
+#   Rails 8.1 でも動作する。ネイティブ拡張を持たない純 Ruby gem なので、
+#   Gemfile.lock の PLATFORMS（x86_64-linux 系）でもビルド不要でインストールできる。
+gem "sentry-ruby", "~> 7.3"
+gem "sentry-rails", "~> 7.3"
 
 # ==================== パフォーマンス ====================
 
