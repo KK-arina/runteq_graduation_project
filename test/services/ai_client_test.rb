@@ -118,4 +118,19 @@ class AiClientTest < ActiveSupport::TestCase
   ensure
     ENV["GEMINI_API_KEY"] = original_key
   end
+
+  # ----------------------------------------------------------------------------
+  # 【テストの目的】（2026-12 追加）
+  #   notify_sentry は以前 defined?(Sentry) で判定していたが、Sentry の gem は
+  #   どの環境でも読み込まれるため、テストや開発でも capture_exception を呼んでいた。
+  #   Sentry が初期化されていない（本番以外）ときは呼ばず、ログだけにすることを確かめる。
+  # ----------------------------------------------------------------------------
+  test "Sentry が初期化されていないときは capture_exception を呼ばない" do
+    called = false
+    Sentry.stub(:capture_exception, ->(*_args, **_opts) { called = true }) do
+      @ai_client.send(:notify_sentry, StandardError.new("テスト用のエラー"))
+    end
+
+    refute called, "Sentry が初期化されていないときは capture_exception を呼ばないべき"
+  end
 end

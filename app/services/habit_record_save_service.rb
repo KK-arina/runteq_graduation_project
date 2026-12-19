@@ -161,8 +161,12 @@ class HabitRecordSaveService
     rescue StandardError => e
       Rails.logger.error "[HabitRecordSaveService] ストリーク再計算に失敗しました: habit_id=#{@habit.id}, error=#{e.class}: #{e.message}"
       Rails.logger.error e.backtrace&.first(5)&.join("\n")
-      # 握りつぶしにせず監視へ通知する（Sentry 未ロードの環境=テスト等では skip）
-      Sentry.capture_exception(e) if defined?(Sentry)
+      # 握りつぶしにせず監視へ通知する。
+      # 【Sentry.initialized? で確かめる理由】（2026-12 修正・以前は defined?(Sentry)）
+      #   Sentry の gem はどの環境でも読み込まれるので、defined?(Sentry) は常に true になり、
+      #   「テスト等では skip」になっていなかった。ほかのファイルと同じく、
+      #   本番で Sentry が初期化されているときだけ送る。
+      Sentry.capture_exception(e) if Sentry.initialized?
     end
 
     { success: true, habit_record: habit_record, errors: [] }
