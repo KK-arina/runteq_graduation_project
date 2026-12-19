@@ -455,6 +455,17 @@ Render のサービスの画面 → **Manual Deploy** → 「Deploy latest commi
 
 <br>
 
+### 夜の起動（GitHub Actions の wake）が `HTTP 503` で失敗する
+
+<br>
+
+- `attempt 1〜12: HTTP 503` のあと `Render did not wake up.` で失敗するのは、Render がアプリを起動していないとき
+- まず https://status.render.com の Past Incidents を見る。2026-12-18 17:31〜21:48 UTC の「Free services not spinning up」のように、無料プランだけが起動しない障害がある（このときは 4:05 の起動が失敗した）
+- Render の Logs で、その時刻に `Running database migrations...` が出ていなければ、起動そのものがされていない（Render 側の障害）。出ていてエラーで止まっているなら、アプリ側の原因を調べる
+- 障害で動かなかった cron のジョブは、`/good_job` の Cron から手で1回登録できる。押す前に、何度動かしても問題ないジョブかを確かめる
+
+<br>
+
 ### 本番の習慣テンプレートを入れ直したい
 
 <br>

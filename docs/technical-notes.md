@@ -4711,7 +4711,7 @@ Rails 8.1 では、`database.yml` の `pool` が `max_connections` という名�
 本番の Puma は `preload_app!` と Worker 2 つの cluster mode で、GoodJob は async モード（Web のプロセスの中でジョブを動かす）。親のプロセスで始まった GoodJob のスレッドと DB の接続は、fork した子（Worker）には正しく引き継がれない。<br>
 GoodJob の README のとおり、`config/puma.rb` に次を書いた（Puma 7 の名前）：`before_fork` で `GoodJob.shutdown`、`before_worker_boot` で `GoodJob.restart`、`before_worker_shutdown` で `GoodJob.shutdown`、親のプロセスの `at_exit` で `GoodJob.shutdown`。<br>
 手元でも `WEB_CONCURRENCY=2` で cluster mode にして起動し、2つの Worker の中で GoodJob が動くことを確かめてから出した。テストは `puma_config_test.rb`（6 件）。<br>
-cron は Worker ごとに動くが、GoodJob は同じ時刻の同じ cron のジョブを1回だけ入れる。Jobs の画面で、4:05 と 4:10 のジョブが1回ずつ動いたことを確かめる。
+cron は Worker ごとに動くが、GoodJob は同じ時刻の同じ cron のジョブを1回だけ入れる。本番のログでも、2つ目の Worker の登録は `Failed enqueuing … a before_enqueue callback halted the enqueuing execution.` で止まり、ジョブは1回だけ動いていた（2026-12-19 の 0:00・0:05 のジョブで確認）。
 
 <br>
 
