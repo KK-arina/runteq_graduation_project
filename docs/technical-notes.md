@@ -4777,3 +4777,15 @@ CI はテストの環境に SENTRY_DSN がないため Sentry を初期化せず
 `config/initializers/sentry.rb` の設定を `SENTRY_SETTINGS`（lambda）に分け、`Sentry.init(&SENTRY_SETTINGS) if ENV["SENTRY_DSN"].present?` にした。テストから新しい `Sentry::Configuration` に当てて、中身を確かめられる（`sentry_settings_test.rb`。設定を分ける前は NameError で失敗することを確認）。<br>
 `send_default_pii = false` を消し、`data_collection` の `user_info`・`cookies`・`url_query_params`・`http_bodies`・`queues`・`database_query_data` を「集めない」とはっきり書いた。名前は、入った 7.3.0 の `Sentry::DataCollection` で書けて読めることを先に確かめた（`cookies`・`url_query_params` は false を入れると `mode: :off` の KeyValueCollection になる）。Logs は止める設定が無いため、`before_send_log` で nil を返して捨てる。ダミーの DSN を渡して起動し、警告が出ないことも確かめた。<br>
 あわせて、`habit_record_save_service.rb` と `ai_client.rb` が `defined?(Sentry)` で判定していたのを、ほかのファイルと同じ `Sentry.initialized?` にそろえた。Sentry の gem はどの環境でも読み込まれるので `defined?` は常に true になり、テストや開発でも `capture_exception` を呼んで「Sentry 通知完了」とログに出ていた。`ai_client_test.rb` に、初期化されていないときは呼ばないことのテストを足した（直す前に失敗することを確認）。
+
+<br>
+
+### 242. メールのジョブの引数（パスワードリセットのトークン）がログに出ていた
+
+<br>
+
+本番のログで、パスワードリセットのメールを予約した行（`Enqueued ActionMailer::MailDeliveryJob ... with arguments:`）に、リセット用の生のトークンがそのまま出ていた。トークンは24時間使えるため、ログを見られる人がそのユーザーのパスワードを変えられるおそれがあった。<br>
+Active Job は初めからジョブの引数をログに書く（`log_arguments` が true）。`filter_parameters` はリクエストのパラメータにしか効かず、ジョブの引数は隠れない。OAuth の `code`・`state`（210）や振り返りの入力内容（220）と同じく、「ログに残さない項目」の抜けだった。<br>
+`config/initializers/active_job_log_arguments.rb` で `ActionMailer::MailDeliveryJob.log_arguments = false` にした。どのメーラーも同じ MailDeliveryJob を通るので、全部のメールに効く。「Enqueued」「Performing」の行は残るため、送ったこと自体は追える。ほかのジョブ（`perform_later`）の引数は ID と決まった文字列だけで、秘密の値はないことを確かめた。<br>
+`mail_job_log_arguments_test.rb` で、ログにメールのジョブの行が書かれたうえで、トークンが出ないことを確かめる（直す前に失敗することを確認）。<br>
+出てしまったトークンは、メールのリンクからパスワードを設定して使えなくした（設定すると、そのユーザーの未使用のトークンはまとめて使用済みになり、すべての端末のログインも解除される）。

@@ -292,6 +292,7 @@ flowchart LR
 | gem の更新（good_job 4.24.2・faraday・resend・pg など）・crass の脆弱性対応（1.0.10）・GoodJob のジョブを予定の時刻の順に取り出す | 2026-12-19 | chore/gem-safe-updates-2026-12 |
 | bootsnap 1.27.0・omniauth 2.4.3 への更新 | 2026-12-19 | chore/gem-updates-bootsnap-omniauth |
 | Sentry 7.3 への更新（send_default_pii を data_collection に・Logs に送らない）・Sentry に送るかを Sentry.initialized? でそろえる | 2026-12-19 | chore/sentry-7 |
+| メールのジョブの引数（パスワードリセットのトークン）をログに書かない | 2026-12-19 | fix/mail-job-log-arguments |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -1328,7 +1329,7 @@ Groq のモデル名は環境変数 `GROQ_MODEL` で切り替え可能にして�
 | DB 負荷への配慮 | ログイン保持期間の延長は1日1回まで（アクセスごとに DB へ書き込まない） |
 | 認可制御 | `current_user.habits.find` で他ユーザーのデータへのアクセスを遮断 |
 | エラーメッセージ設計 | I18n（`ja.yml`）でメッセージを管理。重複メール時は存在を推測されにくい文言に変更 |
-| ログに残さない項目 | パスワード・トークン・OAuth の `code` / `state`・振り返りなどの入力内容は `filter_parameters` で `[FILTERED]` にする（technical-notes の 210・220） |
+| ログに残さない項目 | パスワード・トークン・OAuth の `code` / `state`・振り返りなどの入力内容は `filter_parameters` で `[FILTERED]` にする（technical-notes の 210・220）。メールのジョブの引数（パスワードリセットのトークン）も `ActionMailer::MailDeliveryJob.log_arguments = false` で書かない（2026年12月）。 |
 | メールバリデーション | 最大255文字制限・DB レベルの UNIQUE 制約で二重防御 |
 | 静的解析（Brakeman） | CI の scan_ruby で Brakeman を実行し、警告 0 件を維持（#I-2）。手元では `docker compose exec web bin/brakeman --no-pager` |
 | OmniAuth CSRF 対策 | `omniauth-rails_csrf_protection` により認証開始（`/auth/:provider`）を POST + トークン必須に |
@@ -1457,7 +1458,7 @@ docker compose exec web bin/rails test
 <br>
 
 ```
-1115 runs, 3213 assertions, 0 failures, 0 errors, 0 skips
+1116 runs, 3217 assertions, 0 failures, 0 errors, 0 skips
 
 ```
 
