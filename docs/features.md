@@ -159,6 +159,8 @@ AI 分析・通知・ストリーク計算等のバックグラウンド処理�
 月次リセットは cron 式を毎日実行にして、ジョブ内で `Time.current.day == 1` をチェックする方式を採用。<br>
 UTC 変換による cron 式の複雑化を避けるための設計。
 
+> この表は #A-3 の実装時点の記録。今は cron の文字列に `Asia/Tokyo` を付けて日本時間で書き、`GoodJob::CleanupJobsJob` の登録は削除した（technical-notes の 204）。今の一覧は `config/initializers/good_job.rb` を見る。
+
 <br>
 
 #### 作成・変更ファイル一覧
@@ -7218,6 +7220,7 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 
 - GoodJob の cron が本番で1件も動いていなかった（`enable_cron` が無効・存在しないクラスの登録・タイムゾーンのずれ）。cron の文字列に `Asia/Tokyo` を付け、JST の時刻で書くようにした（technical-notes の 204）。<br>
 - Render の無料プランはスリープ中に cron も止まるため、cron-job.org から GitHub Actions の `wake_render.yml` を起動し、ジョブの前にアプリを起こすようにした（technical-notes の 205）。<br>
+- 夜に Render が起きず、ジョブが抜けることがあったため、次に起きたときに12時間前までさかのぼって登録するようにした（technical-notes の 243）。<br>
 - 週次レポートが、存在しない列 `recorded_on` で絞り込んでいて、習慣を持つ人に届いていなかった（technical-notes の 208）。<br>
 - 独自ドメイン `mail.habitflow-arina.com` から送るようにし、Resend のテスト用アドレスでは自分にしか届かなかった問題を解消した。予約ドメイン（`example.com` など）宛てのメールは送信の直前に止める（technical-notes の 209）。<br>
 - 止めたメールを週次レポートのジョブが「成功」に数えていたため、「成功・スキップ・失敗」に分けて数えるようにした（technical-notes の 226）。

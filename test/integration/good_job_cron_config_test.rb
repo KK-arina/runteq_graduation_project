@@ -69,6 +69,16 @@ class GoodJobCronConfigTest < ActiveSupport::TestCase
     end
   end
 
+  test "止まっていた間の cron を、起きたときに12時間前までさかのぼって登録する" do
+    # GoodJob が実際に読み取る値で確かめる（設定の名前を打ち間違えると nil になる）
+    period = GoodJob.configuration.cron_graceful_restart_period
+
+    assert_equal 12.hours, period
+    # 実行済みの記録が残っている間だけ、二重の登録を防げる。
+    # そのため、さかのぼる時間は、記録を残す時間より短くなければならない
+    assert_operator period.to_i, :<, GOOD_JOB_CONFIG.cleanup_preserved_jobs_before_seconds_ago
+  end
+
   test "LISTEN/NOTIFY を無効にしている" do
     assert_equal false, GOOD_JOB_CONFIG.enable_listen_notify
   end
