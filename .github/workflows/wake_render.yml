@@ -33,18 +33,29 @@ permissions: {}
 jobs:
   wake:
     runs-on: ubuntu-latest
-    # 万一止まらなくなっても、10分で打ち切る（Actions の実行時間を無駄にしない）
-    timeout-minutes: 10
+    # 万一止まらなくなっても、15分で打ち切る（Actions の実行時間を無駄にしない）
+    timeout-minutes: 15
     steps:
       - name: Wake up Render until /up returns 200
+        env:
+          # 起こし続ける秒数（9分）。以前は約3分で諦めていたが、
+          # 2026-12-27 4:00 は3分では起きず、4:10 の実行では起きたため延ばした。
+          # 4:00 の実行が、次の 4:10 の実行の前に終わる長さにしている
+          WAKE_LIMIT_SECONDS: 540
         run: |
-          # 起動には30秒〜1分ほどかかるため、15秒おきに最大12回（約3分＋待ち時間）試す
-          for i in $(seq 1 12); do
-            # -s: 進み具合を表示しない / -o /dev/null: 本文は捨てる / -w: ステータスコードだけ出す
+          # SECONDS … bash が数えている、開始からの秒数
+          # 起動には30秒〜1分ほどかかるため、15秒おきに試す
+          i=0
+          while [ "${SECONDS}" -lt "${WAKE_LIMIT_SECONDS}" ]; do
+            i=$((i + 1))
+            # -s: 進み具合を表示しない / -o /dev/null: 本文は捨てる
+            # -w: ステータスコードと、Render が起動を断った理由（x-render-routing）だけ出す
             # --max-time 60: 1回の待ち時間は最大60秒（起動中は応答が遅いため長めにする）
             # || true: 接続に失敗しても、ここでワークフローを止めずに次の回へ進む
-            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://habitflow-web.onrender.com/up || true)
-            echo "attempt ${i}: HTTP ${code}"
+            result=$(curl -s -o /dev/null -w "%{http_code} %header{x-render-routing}" --max-time 60 https://habitflow-web.onrender.com/up || true)
+            # 空白より前（ステータスコード）だけを取り出す
+            code="${result%% *}"
+            echo "attempt ${i} (${SECONDS}s): HTTP ${result}"
             if [ "${code}" = "200" ]; then
               echo "Render is awake."
               exit 0

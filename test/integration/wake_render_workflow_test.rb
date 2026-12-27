@@ -21,6 +21,15 @@ class WakeRenderWorkflowTest < ActiveSupport::TestCase
   end
 
   test "止まらなくなっても打ち切られる" do
-    assert_equal 10, WORKFLOW.dig("jobs", "wake", "timeout-minutes")
+    assert_equal 15, WORKFLOW.dig("jobs", "wake", "timeout-minutes")
+  end
+
+  test "約9分間は起こし続け、打ち切りの時間より前に自分で終わる" do
+    job = WORKFLOW.dig("jobs", "wake")
+    limit = job.dig("steps", 0, "env", "WAKE_LIMIT_SECONDS")
+
+    assert_equal 540, limit
+    # 最後の1回（最大60秒）と待ち時間（15秒）を足しても、打ち切りの時間に収まること
+    assert_operator limit + 60 + 15, :<, job["timeout-minutes"] * 60
   end
 end
