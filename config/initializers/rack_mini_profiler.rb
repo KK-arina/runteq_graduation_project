@@ -4,53 +4,34 @@
 # 【このファイルの役割】
 # rack-mini-profiler gem の設定ファイルです。
 # ブラウザの左上に「このページで何回SQLが実行されたか・何ミリ秒かかったか」を
-# リアルタイムで表示します。
+# リアルタイムで表示します（開発環境のみ）。
 #
-# 【gem名と require 名の違いについて】
-# Ruby の require はファイルシステム上のファイル名を指定する。
-# Rubyのファイル名にハイフンは使えないため、
-# gem名がハイフンの場合でも require 名はアンダースコアになる。
+# 【require の名前はハイフン】
+# gem の中にあるファイルは lib/rack-mini-profiler.rb なので、ハイフンで書く。
+# 以前は "rack_mini_profiler"（アンダースコア）と書いていて読み込めず、
+# rescue LoadError で警告だけにしていたため、一度も動いていないことに気づけなかった。
+# そのため rescue はやめ、読み込めないときは起動時のエラーで分かるようにした。
 #
-#   gem名（Gemfile に書く名前）: rack-mini-profiler
-#   require名（require に書く名前）: rack_mini_profiler（アンダースコア）
-#
-# 【rescue LoadError を入れている理由】
-# Docker環境では bundle install の完了前に initializer が読み込まれる
-# タイミングの問題が起きることがある。
-# rescue LoadError を入れることで gem が未インストールの状態でも
-# アプリが起動できなくなることを防ぐ。
+# 【initialize! を呼ぶ理由】
+# Gemfile で require: false にしているため、Rails の自動の準備には間に合わない。
+# 公式の手順どおり、手で読み込んだあとに initialize! を呼ぶ。
+# https://github.com/MiniProfiler/rack-mini-profiler/blob/master/docs/integrations.md
 # ==============================================================================
 
 if Rails.env.development?
-  begin
-    # ✅ 正しい require 名はアンダースコア（ハイフンではない）
-    # gem名: rack-mini-profiler
-    # require名: rack_mini_profiler
-    # Gemfile で require: false を指定しているため手動 require が必要
-    require "rack_mini_profiler"
+  require "rack-mini-profiler"
 
-    Rack::MiniProfiler.config.tap do |config|
-      config.position = "left"
-      # 【position = "left"】
-      # バッジの表示位置。"left" → 左上 / "right" → 右上
-      # サイドバーが左にある場合は "right" に変えると邪魔にならない。
+  # Rails に組み込む（ミドルウェアの追加・SQL と画面の計測）
+  Rack::MiniProfilerRails.initialize!(Rails.application)
 
-      config.start_hidden = false
-      # 【start_hidden = false】
-      # ページを開いたとき最初からバッジを表示する。
-      # false → 常に表示（開発中はすぐ確認したいため推奨）
+  Rack::MiniProfiler.config.tap do |config|
+    # バッジの表示位置。top-left / top-right / bottom-left / bottom-right から選ぶ
+    config.position = "top-left"
 
-      config.enable_hotwire_turbo_drive_support = true
-      # 【enable_hotwire_turbo_drive_support = true】
-      # HabitFlow は Hotwire（Turbo Drive）を使用している。
-      # このオプションなしだと Turbo によるページ遷移後に
-      # バッジが消えたり SQL 計測が引き継がれない問題が起きる。
-    end
+    # false … ページを開いたとき、最初からバッジを表示する
+    config.start_hidden = false
 
-  rescue LoadError => e
-    # gem が見つからない場合は警告だけ出してアプリを起動させる
-    # LoadError を rescue しないとアプリ全体が起動できなくなる
-    Rails.logger.warn "[rack-mini-profiler] 読み込み失敗: #{e.message}"
-    Rails.logger.warn "[rack-mini-profiler] bundle install or docker compose build --no-cache を確認してください"
+    # Turbo Drive でページを移動しても、バッジが消えないようにする
+    config.enable_hotwire_turbo_drive_support = true
   end
 end

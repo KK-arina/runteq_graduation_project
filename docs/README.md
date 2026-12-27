@@ -111,3 +111,4 @@
 | 2026-12-19 | Sentry 7.3 への更新（data_collection・Logs に送らない）と Sentry.initialized? へのそろえを technical-notes（241）・features に追記。README の版・テスト件数・改善の一覧を更新 |
 | 2026-12-19 | メールのジョブの引数（パスワードリセットのトークン）をログに書かない修正を technical-notes（242）に追記。README の「ログに残さない項目」・テスト件数・改善の一覧を更新 |
 | 2026-12-27 | 夜の起動が `HTTP 429` で断られた件と、抜けた cron の登録し直しを technical-notes（243）・lessons-learned・features に追記。technical-notes 204 / 205・operations・README を今の設定に更新 |
+| 2026-12-27 | gem の脆弱性対応と、rack-mini-profiler が動いていなかった件を technical-notes（244）・features に追記。lessons-learned の「require 名」の間違った説明を書き直し。README のテスト件数・改善の一覧を更新 |
