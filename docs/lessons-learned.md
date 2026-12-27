@@ -267,25 +267,24 @@ seeds.rb が「唯一の正（Single Source of Truth）」として機能し、<
 
 <br>
 
-### gem の require 名と gem 名は異なる場合がある
+### gem の require 名は、思い込みではなく gem の中のファイル名で確かめる
 
 <br>
 
-Ruby の `require` はファイルシステム上のファイル名を指定するため、<br>
-gem 名にハイフンが含まれていても require 名はアンダースコアになる。<br>
+Ruby の `require` は、gem の `lib` の中にあるファイルの名前を指定する。<br>
+ハイフンのままの gem も、アンダースコアやスラッシュに変わる gem もあり、決まった規則はない。<br>
 
 <br>
 
 | 種類 | 記法 |
 |:---|:---|
 | gem 名（Gemfile に書く名前） | `rack-mini-profiler` |
-| require 名（require に書く名前） | `rack_mini_profiler`（アンダースコア） |
+| require 名（require に書く名前） | `rack-mini-profiler`（ハイフンのまま。`lib/rack-mini-profiler.rb` があるため） |
 
 <br>
 
-ハイフンのまま `require "rack-mini-profiler"` と書くと `LoadError` が発生してアプリが起動できなくなる。<br>
-gem の README や公式ドキュメントで require 名を必ず確認すること。<br>
-また `rescue LoadError` を入れることで万が一の場合でもアプリが起動できなくなることを防げる（#A-6 で実践）。
+#A-6 では「require 名は必ずアンダースコアになる」と思い込み、`require "rack_mini_profiler"` と書いた。読み込みに失敗していたが、`rescue LoadError` で警告だけにしていたため、2026年12月まで一度も動いていないことに気づけなかった（technical-notes の 244）。<br>
+gem の README で require 名を確かめ、入れたあとは画面で本当に動いているかを見る。開発用のツールの読み込みのエラーは、握りつぶさずに起動時に出す。
 
 <br>
 

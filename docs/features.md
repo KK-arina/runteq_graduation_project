@@ -479,7 +479,7 @@ WHERE user_id = ? AND status = 0 AND deleted_at IS NULL ORDER BY due_date ASC
 |:---|:---|
 | `Gemfile` | `gem "rack-mini-profiler", require: false` 追加（development グループ） |
 | `config/initializers/bullet.rb` | 新規作成（N+1検出設定・`unused_eager_loading_enable` 含む） |
-| `config/initializers/rack_mini_profiler.rb` | 新規作成（Turbo Drive サポート・rescue LoadError 対応） |
+| `config/initializers/rack_mini_profiler.rb` | 新規作成（Turbo Drive サポート）。require の名前の間違いで動いていなかったため、2026年12月27日に修正（technical-notes の 244） |
 | `db/migrate/YYYYMMDDHHMMSS_add_missing_indexes_for_performance.rb` | 新規作成（2インデックス追加） |
 | `db/explain_analyze_audit.sql` | 新規作成（監査用 EXPLAIN ANALYZE スクリプト7件） |
 | `test/db/index_audit_test.rb` | 新規作成（インデックス存在確認テスト・部分INDEX where条件まで検証） |
@@ -7260,6 +7260,9 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 | `good_job` | 4.24.2 に更新（追加のマイグレーションなし）。ジョブを予定の時刻（scheduled_at）の順に取り出す設定に切り替え | technical-notes の 240 |
 | `crass` | 1.0.10 に更新（CSS のサニタイザーをすり抜けられる脆弱性 GHSA-r354-rvfx-wqvc） | technical-notes の 240 |
 | `bootsnap` / `omniauth` | 1.27.0 / 2.4.3 に更新。本番で Google・LINE のログインを確認 | — |
+| `bootsnap` | 1.27.1 に更新（ほかのユーザーが書いたキャッシュを読み込む脆弱性 GHSA-g89x-j74c-fw84） | technical-notes の 244 |
+| `action_text-trix` / `rdoc` | 2.1.21 / 8.2.0 に更新（Rails と irb に付属。HabitFlow では使っていない） | technical-notes の 244 |
+| `rack-mini-profiler` / `rubyzip` / `simplecov` | 6.0.0 / 3.9.0 / 1.4.0 に更新（開発・テスト専用） | technical-notes の 244 |
 | `sentry-ruby` / `sentry-rails` | 7.3.0 に更新（メジャーの更新）。`data_collection` で個人の情報を集めず、Logs には送らない | technical-notes の 241 |
 | `sentry-ruby` / `sentry-rails` | 6.7.0 に更新 | technical-notes の 232 |
 

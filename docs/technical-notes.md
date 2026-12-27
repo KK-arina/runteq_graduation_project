@@ -4802,3 +4802,16 @@ Active Job は初めからジョブの引数をログに書く（`log_arguments`
 ② 抜けたジョブ：起こす処理は必ず成功するとは限らないので、`config.good_job.cron_graceful_restart_period = 12.hours` を付けた。GoodJob が起動したときに12時間前までさかのぼり、抜けた cron を登録する。夜中に起きなくても朝 6:00 に、月曜 9:00 に起きなくても夜 19:30 に拾える。<br>
 二重の登録は `(cron_key, cron_at)` の一意制約で防ぐ。実行済みの記録が消えると防げないため、記録を残す時間（24時間）より短くする。定期ジョブは、どれも遅れて動いても結果が変わらないことを確かめた（月次のリセットは同じ1日のうち、週次レポートは同じ月曜のうちなら対象が変わらない）。<br>
 `good_job_cron_config_test.rb` と `wake_render_workflow_test.rb` にテストを足した（直す前に失敗することを確認）。
+
+<br>
+
+### 244. gem の脆弱性対応と、rack-mini-profiler が一度も動いていなかった件
+
+<br>
+
+2026年12月27日の bundle-audit で、6つの gem に脆弱性が見つかった。`bundle update --conservative` で、bootsnap 1.27.1・action_text-trix 2.1.21・rdoc 8.2.0・rack-mini-profiler 6.0.0・rubyzip 3.9.0・simplecov 1.4.0 に上げた。本番の起動で使うのは bootsnap だけで、action_text-trix と rdoc は Rails と irb に付いてくるもの、残りは開発・テスト専用。<br>
+更新のあと画面を確かめると、rack-mini-profiler のバッジが出ていなかった。原因は更新ではなく、#A-6 で入れたときからの2つの間違いだった。<br>
+① require の名前：`require "rack_mini_profiler"`（アンダースコア）と書いていたが、gem の中のファイルは `lib/rack-mini-profiler.rb`（ハイフン）。更新前の 4.0.1 でも同じ。`rescue LoadError` で警告だけにしていたため、エラーに気づけなかった。<br>
+② `initialize!` を呼んでいなかった：`require: false` にして初期化ファイルで読み込むと、Rails の自動の準備には間に合わない。公式の手順（https://github.com/MiniProfiler/rack-mini-profiler/blob/master/docs/integrations.md ）どおり、`Rack::MiniProfilerRails.initialize!(Rails.application)` を呼ぶようにした。<br>
+`rescue LoadError` はやめた。gem はイメージに入っているので、読み込めないのは設定の間違いであり、起動時のエラーで分かるほうがよい。<br>
+`rack_mini_profiler_config_test.rb` で、require するファイルが実在することと、`initialize!` を呼ぶことを確かめる（直す前に失敗することを確認）。
