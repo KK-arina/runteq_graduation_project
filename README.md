@@ -293,6 +293,7 @@ flowchart LR
 | bootsnap 1.27.0・omniauth 2.4.3 への更新 | 2026-12-19 | chore/gem-updates-bootsnap-omniauth |
 | Sentry 7.3 への更新（send_default_pii を data_collection に・Logs に送らない）・Sentry に送るかを Sentry.initialized? でそろえる | 2026-12-19 | chore/sentry-7 |
 | メールのジョブの引数（パスワードリセットのトークン）をログに書かない | 2026-12-19 | fix/mail-job-log-arguments |
+| Render が起きずに抜けた定期ジョブを、起きたときに登録し直す・夜の起動を約9分まで試す（429 のときは60秒あける） | 2026-12-27 | fix/cron-catch-up |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -1274,7 +1275,7 @@ MVP 段階で「未実装」としていた機能は、本リリースですべ�
 
 **今の方針（方針 B・2026年12月〜）**<br>
 ・使い方（朝にその日やることを見る・夜にできたかを確かめる）に合わせて、**毎日 6:00〜9:30 と 19:30〜23:00 だけ**、Google Apps Script の時間主導トリガーで 10分おきに `/up` を叩く（開発者のアカウントにだけ設定。2026年12月12日に平日 9:00〜19:00 から変更）<br>
-・それ以外の時間はスリープを許容する。夜の定期ジョブ（0:00・0:05・4:05・4:10・月曜 9:00 の週次レポート）の前は、cron-job.org から GitHub Actions の `wake_render.yml` を起動して起こす（technical-notes の 205）<br>
+・それ以外の時間はスリープを許容する。夜の定期ジョブ（0:00・0:05・4:05・4:10・月曜 9:00 の週次レポート）の前は、cron-job.org から GitHub Actions の `wake_render.yml` を起動して起こす（technical-notes の 205）。起きずに抜けたジョブは、次に起きたときに12時間前までさかのぼって登録する（243）<br>
 ・Neon の Compute は **0.25 CU 固定**。Neon の使用量は月 約 62 CU-時間の見込みで、無料枠（100 CU-時間）に収まる<br>
 ・月の半ばに Neon の Usage（Compute の CU-時間）を確認する
 
@@ -1458,7 +1459,7 @@ docker compose exec web bin/rails test
 <br>
 
 ```
-1116 runs, 3217 assertions, 0 failures, 0 errors, 0 skips
+1119 runs, 3223 assertions, 0 failures, 0 errors, 0 skips
 
 ```
 
@@ -1637,9 +1638,9 @@ docker compose exec web bin/rails test
 | `sentry_defer_loading_test.rb` / `sentry_source_map_test.rb` / `sentry_settings_test.rb` | Sentry の defer 読み込み・ソースマップ・Sentry 7 の設定（個人の情報を集めない・Logs に送らない） |
 | `missing_javascript_file_test.rb` | 存在しない `.js` の URL が 500 にならない |
 | `active_storage_config_test.rb` | 画像変換（variant）を使わない設定 |
-| `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` / `good_job_dequeue_sort_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`）・スレッド数と DB の接続数・ジョブを取り出す順番（scheduled_at） |
+| `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` / `good_job_dequeue_sort_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`・抜けた分の登録し直し）・スレッド数と DB の接続数・ジョブを取り出す順番（scheduled_at） |
 | `puma_config_test.rb` | Puma の cluster mode と GoodJob の fork 前後の処理 |
-| `wake_render_workflow_test.rb` | `wake_render.yml` の設定（API と手動でだけ起動・権限なし・打ち切り） |
+| `wake_render_workflow_test.rb` | `wake_render.yml` の設定（API と手動でだけ起動・権限なし・打ち切り・起こし続ける時間・429 のときの待ち時間） |
 
 <br>
 

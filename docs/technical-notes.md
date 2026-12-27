@@ -4371,7 +4371,7 @@ SDK を更新するときは、`bundle.min.js` と `bundle.min.js.map` を同じ
 有効にする前に、cron の設定を確かめるテスト（`good_job_cron_config_test.rb`）を追加したところ、登録していた `GoodJob::CleanupJobsJob` が GoodJob 4 に存在しないクラスだと分かった。GoodJob は600秒ごと、または1000件ごとに自動で古いジョブを掃除するため、登録ごと削除した。<br>
 cron の文字列にタイムゾーンを書かないと、Fugit は `config.time_zone`（Tokyo）で読む。UTC に換算して書いていた時刻が、実際には9時間遅れて実行されていた。すべての文字列の最後に `Asia/Tokyo` を付け、JST の時刻のまま書くようにした（例：`"5 4 * * * Asia/Tokyo"`）。<br>
 当時の Neon の接続は PgBouncer（transaction モード）を通っていたため、LISTEN/NOTIFY は使えず、`enable_listen_notify = false` にした。今は直接の接続（233）なので有効にしても動くが、`false` のままにしている。async モードでは、同じプロセスで登録したジョブはそのプロセスがすぐ実行し、ほかのプロセスで登録されたジョブも `poll_interval`（30秒）ごとの確認で拾われるため、通知がなくても遅れない。LISTEN 用の接続を1つ持ち続けずに済む。<br>
-同じ時刻のジョブは `(cron_key, cron_at)` の一意制約で二重に実行されない。一方で、アプリが止まっていて実行できなかった時刻の分は、あとから実行されない。
+同じ時刻のジョブは `(cron_key, cron_at)` の一意制約で二重に実行されない。アプリが止まっていて実行できなかった時刻の分は、初期値ではあとから実行されない。2026年12月27日から、起きたときに12時間前までさかのぼって登録するようにした（243）。
 
 <br>
 
@@ -4383,7 +4383,7 @@ Render の無料プランは、15分アクセスがないとスリープする�
 ① GitHub Actions の `schedule` で `/up` を叩いた → 混雑時に数時間遅れ、ジョブの時刻に間に合わなかった。<br>
 ② cron-job.org から直接 `/up` を叩いた → 約1秒で 503 が返り、アプリは起きなかった。レスポンスヘッダーに `x-render-routing: hibernate-wake-error` があり、Render のログにも起動の記録がなかった。Render の入り口が起動を断っていた（正確な条件は公式ドキュメントで見つからなかった）。User-Agent の偽装など、判定をすり抜ける方法はとらない。<br>
 ③ cron-job.org から GitHub の API で `.github/workflows/wake_render.yml` を起動（`workflow_dispatch`）し、そのワークフローの curl で `/up` を叩く → 起きた。スリープ中は実行に約1分20秒かかり、起動のあとに 0:00・0:05・4:05・4:10 のジョブが実行されることを確認した。<br>
-ワークフローは `permissions: {}`（リポジトリへの権限なし）、`/up` が 200 になるまで15秒おきに最大12回試し、`timeout-minutes: 10` で打ち切る。<br>
+ワークフローは `permissions: {}`（リポジトリへの権限なし）、`/up` が 200 になるまで約9分間試し（ふだんは15秒おき、429 のときは60秒おき）、`timeout-minutes: 15` で打ち切る（2026年12月27日に、最大12回・約3分から変更。243）。<br>
 cron-job.org のジョブ（Asia/Tokyo）は、23:55（0:00・0:05 用）、4:00 と 4:10（4:05・4:10・月曜 4:15 用）、月曜 8:55（9:00 の週次レポート用）。Render は最後のアクセスから15分は起きている。<br>
 cron-job.org の設定は、URL `https://api.github.com/repos/KK-arina/runteq_graduation_project/actions/workflows/wake_render.yml/dispatches`、POST、ヘッダー `Accept: application/vnd.github+json`・`Authorization: Bearer <トークン>`・`X-GitHub-Api-Version: 2022-11-28`・`Content-Type: application/json`、本文 `{"ref":"main"}`。成功すると 204 が返る。<br>
 トークンは fine-grained personal access token（名前 `cron-job-org-wake-render`、このリポジトリだけ、Actions の Read and write だけ、期限 2027-11-24）。cron-job.org の中だけに置く。cron-job.org の実行の詳細（リクエストのヘッダー）にはトークンがそのまま出るので、貼り付けない。一度チャットに貼ってしまったため、すぐに Regenerate した。<br>
@@ -4789,3 +4789,16 @@ Active Job は初めからジョブの引数をログに書く（`log_arguments`
 `config/initializers/active_job_log_arguments.rb` で `ActionMailer::MailDeliveryJob.log_arguments = false` にした。どのメーラーも同じ MailDeliveryJob を通るので、全部のメールに効く。「Enqueued」「Performing」の行は残るため、送ったこと自体は追える。ほかのジョブ（`perform_later`）の引数は ID と決まった文字列だけで、秘密の値はないことを確かめた。<br>
 `mail_job_log_arguments_test.rb` で、ログにメールのジョブの行が書かれたうえで、トークンが出ないことを確かめる（直す前に失敗することを確認）。<br>
 出てしまったトークンは、メールのリンクからパスワードを設定して使えなくした（設定すると、そのユーザーの未使用のトークンはまとめて使用済みになり、すべての端末のログインも解除される）。
+
+<br>
+
+### 243. 夜の起動が 429 で断られた・抜けた cron を起きたときに登録し直す（cron_graceful_restart_period）
+
+<br>
+
+2026年12月27日 4:00 の `wake_render.yml` が、12回とも `HTTP 429` で失敗した（約3分）。4:10 の実行では起きたが、4:05 のストリーク計算と 4:10 のお休みモード解除が抜けたため、`/good_job` の Cron から手で登録した。<br>
+429 を返したのは HabitFlow の rack-attack ではなく、Render の入り口と考えられる。スリープ中で、4:05 のジョブの記録もなく、アプリが動いていなかったため。Render の公式のページ（https://render.com/docs/troubleshooting-deploys ）にも、無料のサービスは受け付けるアクセスの上限がかなり低いと書かれている。スリープ中の起動が断られる条件や回数は、公式のページでは見つからなかった。Render の Status に障害の記録はなく、12月18日（503・障害）とは別の原因。<br>
+① 起こす処理：約3分で諦めるのをやめ、約9分まで試す。15秒おきに送り続けると断られ続けるおそれがあるため、429 のときは60秒あける。断られた理由が分かるよう、`x-render-routing` ヘッダーもログに出す。<br>
+② 抜けたジョブ：起こす処理は必ず成功するとは限らないので、`config.good_job.cron_graceful_restart_period = 12.hours` を付けた。GoodJob が起動したときに12時間前までさかのぼり、抜けた cron を登録する。夜中に起きなくても朝 6:00 に、月曜 9:00 に起きなくても夜 19:30 に拾える。<br>
+二重の登録は `(cron_key, cron_at)` の一意制約で防ぐ。実行済みの記録が消えると防げないため、記録を残す時間（24時間）より短くする。定期ジョブは、どれも遅れて動いても結果が変わらないことを確かめた（月次のリセットは同じ1日のうち、週次レポートは同じ月曜のうちなら対象が変わらない）。<br>
+`good_job_cron_config_test.rb` と `wake_render_workflow_test.rb` にテストを足した（直す前に失敗することを確認）。

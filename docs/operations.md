@@ -275,7 +275,7 @@ Render のサービスの画面 → **Manual Deploy** → 「Deploy latest commi
 |:---|:---|
 | 起こす時間 | **毎日 6:00〜9:30・19:30〜23:00（JST）** |
 | 仕組み | 開発者の Google アカウントの Apps Script。10分おきのトリガー（分ベースのタイマー）で `keepAwake` を動かし、時間内なら `https://habitflow-web.onrender.com/up` にアクセスする。時間外は何もしないで終わる（土日も起こす：`WEEKDAYS_ONLY = false`） |
-| 夜の定期ジョブ | cron-job.org から GitHub Actions（`wake_render.yml`）を動かし、夜のジョブの前に Render を起こす（technical-notes の 205） |
+| 夜の定期ジョブ | cron-job.org から GitHub Actions（`wake_render.yml`）を動かし、夜のジョブの前に Render を起こす（technical-notes の 205）。起きずに抜けたジョブは、次に起きたときに登録し直される（243） |
 | Neon の使用量の見込み | 月 約62 CU-時間（朝と夜 約56 ＋ 夜の定期ジョブ 約6）。1日に Neon が動くのは約8時間10分（朝・夜はそれぞれ最後のアクセスから Render が止まるまでの約15分を含む）。上限 100 CU-時間に収まる |
 | 設定する人 | **開発者1人だけ**。利用者は何も設定しなくてよい（サーバーが起きていれば、誰が開いても速い） |
 
@@ -455,14 +455,16 @@ Render のサービスの画面 → **Manual Deploy** → 「Deploy latest commi
 
 <br>
 
-### 夜の起動（GitHub Actions の wake）が `HTTP 503` で失敗する
+### 夜の起動（GitHub Actions の wake）が `HTTP 429`・`HTTP 503` で失敗する
 
 <br>
 
-- `attempt 1〜12: HTTP 503` のあと `Render did not wake up.` で失敗するのは、Render がアプリを起動していないとき
-- まず https://status.render.com の Past Incidents を見る。2026-12-18 17:31〜21:48 UTC の「Free services not spinning up」のように、無料プランだけが起動しない障害がある（このときは 4:05 の起動が失敗した）
+- `attempt` の行に 429 や 503 が並び、`Render did not wake up.` で失敗するのは、Render がアプリを起動していないとき。コードの右に `x-render-routing` の値（断られた理由）が出る
+- **429** は、Render の入り口がアクセスの回数を制限しているとき。時間をおくと起きる（2026-12-27 は 4:00 が失敗し、4:10 は成功した）。「Re-run」を何度も続けて押さない
+- **503** のときは、まず https://status.render.com の Past Incidents を見る。2026-12-18 17:31〜21:48 UTC の「Free services not spinning up」のように、無料プランだけが起動しない障害がある（このときは 4:05 の起動が失敗した）
 - Render の Logs で、その時刻に `Running database migrations...` が出ていなければ、起動そのものがされていない（Render 側の障害）。出ていてエラーで止まっているなら、アプリ側の原因を調べる
-- 障害で動かなかった cron のジョブは、`/good_job` の Cron から手で1回登録できる。押す前に、何度動かしても問題ないジョブかを確かめる
+- 抜けた cron のジョブは、次に起きたときに12時間前までさかのぼって自動で登録される（technical-notes の 243）。`/good_job` の Jobs で確かめる
+- 12時間を超えて止まっていたときだけ、`/good_job` の Cron から手で1回登録する。押す前に、何度動かしても問題ないジョブかを確かめる
 
 <br>
 
