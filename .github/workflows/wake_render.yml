@@ -39,12 +39,12 @@ jobs:
       - name: Wake up Render until /up returns 200
         env:
           # 起こし続ける秒数（9分）。以前は約3分で諦めていたが、
-          # 2026-12-27 4:00 は3分では起きず、4:10 の実行では起きたため延ばした。
+          # 2026-12-27 4:00 は12回とも 429 で断られ、4:10 の実行では起きたため延ばした。
           # 4:00 の実行が、次の 4:10 の実行の前に終わる長さにしている
           WAKE_LIMIT_SECONDS: 540
         run: |
           # SECONDS … bash が数えている、開始からの秒数
-          # 起動には30秒〜1分ほどかかるため、15秒おきに試す
+          # 起動には30秒〜1分ほどかかるため、ふだんは15秒おきに試す
           i=0
           while [ "${SECONDS}" -lt "${WAKE_LIMIT_SECONDS}" ]; do
             i=$((i + 1))
@@ -60,7 +60,13 @@ jobs:
               echo "Render is awake."
               exit 0
             fi
-            sleep 15
+            # 429 は「アクセスの回数が多い」という Render の返事。
+            # 続けて送ると断られ続けるおそれがあるため、間を60秒あける
+            wait_seconds=15
+            if [ "${code}" = "429" ]; then
+              wait_seconds=60
+            fi
+            sleep "${wait_seconds}"
           done
           # 最後まで 200 にならなければ失敗にして、Actions の画面で気づけるようにする
           echo "Render did not wake up."

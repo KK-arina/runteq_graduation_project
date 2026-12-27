@@ -29,7 +29,14 @@ class WakeRenderWorkflowTest < ActiveSupport::TestCase
     limit = job.dig("steps", 0, "env", "WAKE_LIMIT_SECONDS")
 
     assert_equal 540, limit
-    # 最後の1回（最大60秒）と待ち時間（15秒）を足しても、打ち切りの時間に収まること
-    assert_operator limit + 60 + 15, :<, job["timeout-minutes"] * 60
+    # 最後の1回（最大60秒）と待ち時間（最大60秒）を足しても、打ち切りの時間に収まること
+    assert_operator limit + 60 + 60, :<, job["timeout-minutes"] * 60
+  end
+
+  test "429（回数の制限）のときは、次に試すまで60秒あける" do
+    script = WORKFLOW.dig("jobs", "wake", "steps", 0, "run")
+
+    assert script.match?(/"\$\{code\}" = "429" \]; then\s+wait_seconds=60/), "429 のときの待ち時間が60秒ではありません。"
+    assert script.include?('sleep "${wait_seconds}"'), "決めた待ち時間だけ待つ書き方になっていません。"
   end
 end
