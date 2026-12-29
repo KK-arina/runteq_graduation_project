@@ -296,6 +296,7 @@ flowchart LR
 | Render が起きずに抜けた定期ジョブを、起きたときに登録し直す・夜の起動を約9分まで試す（429 のときは60秒あける） | 2026-12-27 | fix/cron-catch-up |
 | gem の脆弱性対応（bootsnap・action_text-trix・rack-mini-profiler・rdoc・rubyzip・simplecov）・rack-mini-profiler が動いていなかった不具合の修正 | 2026-12-27 | chore/gem-security-2026-12 |
 | gem の更新（puma 7.2.5 の脆弱性対応・good_job 4.24.3・faraday・resend・csv・tailwindcss-rails・debug） | 2026-12-29 | chore/gem-updates-2026-12-29 |
+| nokogiri 1.20.0 への更新（HTML5 の解析でメモリを使いすぎる脆弱性の対応） | 2026-12-29 | chore/nokogiri-1-20 |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>

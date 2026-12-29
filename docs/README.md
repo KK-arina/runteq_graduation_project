@@ -113,3 +113,4 @@
 | 2026-12-27 | 夜の起動が `HTTP 429` で断られた件と、抜けた cron の登録し直しを technical-notes（243）・lessons-learned・features に追記。technical-notes 204 / 205・operations・README を今の設定に更新 |
 | 2026-12-27 | gem の脆弱性対応と、rack-mini-profiler が動いていなかった件を technical-notes（244）・features に追記。lessons-learned の「require 名」の間違った説明を書き直し。README のテスト件数・改善の一覧を更新 |
 | 2026-12-29 | gem の更新（puma 7.2.5・good_job 4.24.3 ほか）を README・features に反映 |
+| 2026-12-29 | nokogiri 1.20.0 への更新（脆弱性対応）を README・features に反映 |
