@@ -455,6 +455,18 @@ Render のサービスの画面 → **Manual Deploy** → 「Deploy latest commi
 
 <br>
 
+### デプロイが `Running database migrations...` のまま終わらない
+
+<br>
+
+- ふだんは、マージから2分ほどで Live になる。5分たっても終わらないときは止まっていると考える
+- 2026-12-29 は、このログのすぐあとに前の版が `puma shutdown`（15分アクセスがないためのスリープ）になり、10分以上そのままだった。スリープと重なったためと考えられるが、はっきりした原因は分かっていない
+- 直し方：Events から「Cancel deploy」→「Manual Deploy」→「Deploy latest commit」。このときは、これで Live になった
+- 防ぎ方：マージの前に本番の画面を1回開き、前の版のスリープと重なりにくくする
+- 止まっている間に前の版がスリープすると、サイトが開けないことがあるので、早めにやり直す
+
+<br>
+
 ### 夜の起動（GitHub Actions の wake）が `HTTP 429`・`HTTP 503` で失敗する
 
 <br>
