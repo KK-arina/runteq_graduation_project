@@ -4815,3 +4815,24 @@ Active Job は初めからジョブの引数をログに書く（`log_arguments`
 ② `initialize!` を呼んでいなかった：`require: false` にして初期化ファイルで読み込むと、Rails の自動の準備には間に合わない。公式の手順（https://github.com/MiniProfiler/rack-mini-profiler/blob/master/docs/integrations.md ）どおり、`Rack::MiniProfilerRails.initialize!(Rails.application)` を呼ぶようにした。<br>
 `rescue LoadError` はやめた。gem はイメージに入っているので、読み込めないのは設定の間違いであり、起動時のエラーで分かるほうがよい。<br>
 `rack_mini_profiler_config_test.rb` で、require するファイルが実在することと、`initialize!` を呼ぶことを確かめる（直す前に失敗することを確認）。
+
+<br>
+
+### 245. 画面の自動更新（WebSocket）の接続に、ログインを必要にする
+
+<br>
+
+本番のログに `Unsubscribing from channel: {... "signed_stream_name": "..."}` という行があり、`turbo_stream_from` の署名つきの名前がそのまま出ていた。この名前は推測も改ざんもできないが、期限がない。`ApplicationCable::Connection` は Rails の雛形のままでログインを確かめていなかったため、名前が漏れると、ログインしていない人でも購読でき、AI 分析の完了のお知らせなどを受け取れるおそれがあった。<br>
+① 接続：`connection.rb` で、セッションのユーザーが退会していないことと、`auth_version` が合っていることを確かめ、だめなら `reject_unauthorized_connection` で断る。条件は `RememberLogin#user_from_session` と同じ。<br>
+② ログ：`config/initializers/action_cable_logging.rb` で、Action Cable のログを警告とエラーだけにした。`filter_parameters` はこの行には効かない（242 のジョブの引数と同じ）。接続の開始と終了の行がなくなり、そこに出ていた IP アドレスも減る。<br>
+`connection_test.rb` と `action_cable_logging_test.rb` で確かめる（直す前に失敗することを確認）。
+
+<br>
+
+### 246. テストのあとに開発環境の web が止まる（docker-compose の init: true）
+
+<br>
+
+`docker compose exec web ...` でテストや bundle-audit を動かしたあと、http://localhost:3000 につながらなくなった。web のログには、名前が空の `| exited with code 0` のあとに `sending SIGTERM to all processes` が出て、コンテナは `Exited (0)` になっていた。<br>
+コンテナの中では foreman が最初のプロセス（PID 1）になっていた。Linux では、親のいなくなった子プロセスは PID 1 に引き取られる。foreman は子プロセスが1つでも終わると全部を止めるので、exec で動かしたコマンドが残した子プロセスの終わりを、自分のプロセスの終わりと思い違いしていた。名前が空なのは、foreman が知らないプロセスだったため。小さな環境で同じログになることを確かめた。<br>
+`docker-compose.yml` の web に `init: true` を付けると、Docker 付属の docker-init が PID 1 になり、残った子プロセスを片づける。236 の Tailwind の watch（名前が `css.1` で終わる）とは別の原因。本番は foreman を使わないため、影響しない。<br>
