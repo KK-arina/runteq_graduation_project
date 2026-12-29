@@ -297,6 +297,8 @@ flowchart LR
 | gem の脆弱性対応（bootsnap・action_text-trix・rack-mini-profiler・rdoc・rubyzip・simplecov）・rack-mini-profiler が動いていなかった不具合の修正 | 2026-12-27 | chore/gem-security-2026-12 |
 | gem の更新（puma 7.2.5 の脆弱性対応・good_job 4.24.3・faraday・resend・csv・tailwindcss-rails・debug） | 2026-12-29 | chore/gem-updates-2026-12-29 |
 | nokogiri 1.20.0 への更新（HTML5 の解析でメモリを使いすぎる脆弱性の対応） | 2026-12-29 | chore/nokogiri-1-20 |
+| 画面の自動更新（WebSocket）の接続にログインを必要にする・署名つきの名前をログに書かない | 2026-12-29 | fix/action-cable-auth |
+| テストのあとに開発環境の web が止まる不具合の修正（docker-compose の `init: true`） | 2026-12-29 | fix/action-cable-auth |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -1333,7 +1335,7 @@ Groq のモデル名は環境変数 `GROQ_MODEL` で切り替え可能にして�
 | DB 負荷への配慮 | ログイン保持期間の延長は1日1回まで（アクセスごとに DB へ書き込まない） |
 | 認可制御 | `current_user.habits.find` で他ユーザーのデータへのアクセスを遮断 |
 | エラーメッセージ設計 | I18n（`ja.yml`）でメッセージを管理。重複メール時は存在を推測されにくい文言に変更 |
-| ログに残さない項目 | パスワード・トークン・OAuth の `code` / `state`・振り返りなどの入力内容は `filter_parameters` で `[FILTERED]` にする（technical-notes の 210・220）。メールのジョブの引数（パスワードリセットのトークン）も `ActionMailer::MailDeliveryJob.log_arguments = false` で書かない（2026年12月）。 |
+| ログに残さない項目 | パスワード・トークン・OAuth の `code` / `state`・振り返りなどの入力内容は `filter_parameters` で `[FILTERED]` にする（technical-notes の 210・220）。メールのジョブの引数（パスワードリセットのトークン）も `ActionMailer::MailDeliveryJob.log_arguments = false` で書かない（2026年12月）。画面の自動更新の署名つきの名前も、Action Cable のログを警告以上にして書かない（245）。 |
 | メールバリデーション | 最大255文字制限・DB レベルの UNIQUE 制約で二重防御 |
 | 静的解析（Brakeman） | CI の scan_ruby で Brakeman を実行し、警告 0 件を維持（#I-2）。手元では `docker compose exec web bin/brakeman --no-pager` |
 | OmniAuth CSRF 対策 | `omniauth-rails_csrf_protection` により認証開始（`/auth/:provider`）を POST + トークン必須に |
@@ -1462,7 +1464,7 @@ docker compose exec web bin/rails test
 <br>
 
 ```
-1121 runs, 3225 assertions, 0 failures, 0 errors, 0 skips
+1126 runs, 3231 assertions, 0 failures, 0 errors, 0 skips
 
 ```
 
@@ -1654,7 +1656,7 @@ docker compose exec web bin/rails test
 
 | ファイル | 内容 |
 |:---|:---|
-| `application_cable/connection_test.rb` | Rails が作った雛形（テストはコメントだけ） |
+| `application_cable/connection_test.rb` | 画面の自動更新の接続（ログイン中だけつながる・未ログイン・退会・古いセッションは断る） |
 | `admin/users_helper_test.rb` | 管理画面のメールアドレスの伏せ字（`@` より前を1文字だけ残す・LINE ログインは表示なし） |
 
 <br>

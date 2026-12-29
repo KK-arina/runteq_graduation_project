@@ -13,6 +13,11 @@ services:
     # --- 起動時に古いPIDファイルを消してから bin/dev を実行する ---
     command: ./bin/dev
     # ---------------------------------------------
+    # init: true … コンテナの最初のプロセスを、Docker 付属の小さな見張り役（docker-init）にする。
+    #   これがないと foreman が最初のプロセスになる。docker compose exec で動かした
+    #   コマンド（git など）が残した子プロセスの終わりまで foreman が受け取り、
+    #   「自分のプロセスが終わった」と思い違いをして、web と css を止めてしまう。
+    init: true
     volumes:
       - .:/rails
     ports:
