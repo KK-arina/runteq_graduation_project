@@ -7263,6 +7263,10 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 | `bootsnap` | 1.27.1 に更新（ほかのユーザーが書いたキャッシュを読み込む脆弱性 GHSA-g89x-j74c-fw84） | technical-notes の 244 |
 | `action_text-trix` / `rdoc` | 2.1.21 / 8.2.0 に更新（Rails と irb に付属。HabitFlow では使っていない） | technical-notes の 244 |
 | `rack-mini-profiler` / `rubyzip` / `simplecov` | 6.0.0 / 3.9.0 / 1.4.0 に更新（開発・テスト専用） | technical-notes の 244 |
+| `puma` | 7.2.5 に更新（とても小さく分けて送られるリクエストが、ほかの接続を止める脆弱性 GHSA-g9rf-rjhq-wqqj） | — |
+| `good_job` | 4.24.3 に更新（終了するときに、待っているタスクを捨てる修正など。追加のマイグレーションなし） | — |
+| `faraday` / `resend` / `csv` | 2.17.0 / 1.25.0 / 3.4.0 に更新 | — |
+| `tailwindcss-rails` / `debug` | 4.7.1 / 1.13.3 に更新 | — |
 | `sentry-ruby` / `sentry-rails` | 7.3.0 に更新（メジャーの更新）。`data_collection` で個人の情報を集めず、Logs には送らない | technical-notes の 241 |
 | `sentry-ruby` / `sentry-rails` | 6.7.0 に更新 | technical-notes の 232 |
 

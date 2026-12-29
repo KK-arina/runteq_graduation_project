@@ -140,8 +140,8 @@ flowchart LR
 | ホスティング | Render（無料プラン・Oregon） |
 | データベース | Neon Serverless PostgreSQL 16（永続・無料・Oregon・0.25 CU 固定・直接の接続） |
 | デプロイ | GitHub の `main` ブランチへの Push で自動実行（Auto-Deploy: On Commit） |
-| Web サーバー | Puma 7.2.4（Worker: 2 / Thread: 3 / Cluster mode・`preload_app!`） |
-| バックグラウンドジョブ | GoodJob 4.24.2（`:async` モード。Puma の各 Worker の中で、スレッド 2 で実行） |
+| Web サーバー | Puma 7.2.5（Worker: 2 / Thread: 3 / Cluster mode・`preload_app!`） |
+| バックグラウンドジョブ | GoodJob 4.24.3（`:async` モード。Puma の各 Worker の中で、スレッド 2 で実行） |
 
 <br>
 
@@ -295,6 +295,7 @@ flowchart LR
 | メールのジョブの引数（パスワードリセットのトークン）をログに書かない | 2026-12-19 | fix/mail-job-log-arguments |
 | Render が起きずに抜けた定期ジョブを、起きたときに登録し直す・夜の起動を約9分まで試す（429 のときは60秒あける） | 2026-12-27 | fix/cron-catch-up |
 | gem の脆弱性対応（bootsnap・action_text-trix・rack-mini-profiler・rdoc・rubyzip・simplecov）・rack-mini-profiler が動いていなかった不具合の修正 | 2026-12-27 | chore/gem-security-2026-12 |
+| gem の更新（puma 7.2.5 の脆弱性対応・good_job 4.24.3・faraday・resend・csv・tailwindcss-rails・debug） | 2026-12-29 | chore/gem-updates-2026-12-29 |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -651,7 +652,7 @@ Render の無料プランで、**Redis も Background Worker も使えない**�
 | Ruby on Rails | 8.1.4.1 | Web フレームワーク（7.2.3 からアップグレード・#I-3 でパッチ更新） |
 | PostgreSQL | 16 | データベース |
 | bcrypt | 3.1.7 系 | パスワードハッシュ化 |
-| Puma | 7.2.4 | Web サーバー（#I-3 で 7.0 系 → 7.2.1、脆弱性対応で 7.2.3、その後 7.2.4 に更新） |
+| Puma | 7.2.5 | Web サーバー（#I-3 で 7.0 系 → 7.2.1、脆弱性対応で 7.2.3、その後 7.2.4・7.2.5 に更新） |
 
 <br>
 
@@ -662,7 +663,7 @@ Render の無料プランで、**Redis も Background Worker も使えない**�
 | 技術 | 用途 | ISSUE | 状態 |
 |:---|:---|:---|:---:|
 | Neon Serverless Postgres | 永続無料 DB（Render 内蔵 DB の90日削除回避・Oregon・直接の接続） | #A-2 | ✅ 完了 |
-| GoodJob 4.24.2 | バックグラウンドジョブ（AI分析・通知・ストリーク計算・:async モードで Puma の各 Worker の中で実行・スレッド 2・予定の時刻の順に取り出す） | #A-3 | ✅ 完了 |
+| GoodJob 4.24.3 | バックグラウンドジョブ（AI分析・通知・ストリーク計算・:async モードで Puma の各 Worker の中で実行・スレッド 2・予定の時刻の順に取り出す） | #A-3 | ✅ 完了 |
 | Resend | メール送信（パスワードリセット・週次レポート） | #A-4 #G-2 | ✅ 完了 |
 | letter_opener_web | 開発環境メールプレビュー（Docker対応） | #A-4 #F-4 | ✅ 完了 |
 | habit_templates マスタデータ | オンボーディング用習慣テンプレート（18件） | #A-5 | ✅ 完了 |
