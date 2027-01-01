@@ -299,6 +299,7 @@ flowchart LR
 | nokogiri 1.20.0 への更新（HTML5 の解析でメモリを使いすぎる脆弱性の対応） | 2026-12-29 | chore/nokogiri-1-20 |
 | 画面の自動更新（WebSocket）の接続にログインを必要にする・署名つきの名前をログに書かない | 2026-12-29 | fix/action-cable-auth |
 | テストのあとに開発環境の web が止まる不具合の修正（docker-compose の `init: true`） | 2026-12-29 | fix/action-cable-auth |
+| GoodJob の実行済みの記録が、24時間を過ぎても残る不具合の修正（ジョブを動かすたびに片づける） | 2027-01-01 | fix/good-job-cleanup |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>
@@ -1464,7 +1465,7 @@ docker compose exec web bin/rails test
 <br>
 
 ```
-1126 runs, 3231 assertions, 0 failures, 0 errors, 0 skips
+1127 runs, 3232 assertions, 0 failures, 0 errors, 0 skips
 
 ```
 
@@ -1643,7 +1644,7 @@ docker compose exec web bin/rails test
 | `sentry_defer_loading_test.rb` / `sentry_source_map_test.rb` / `sentry_settings_test.rb` | Sentry の defer 読み込み・ソースマップ・Sentry 7 の設定（個人の情報を集めない・Logs に送らない） |
 | `missing_javascript_file_test.rb` | 存在しない `.js` の URL が 500 にならない |
 | `active_storage_config_test.rb` | 画像変換（variant）を使わない設定 |
-| `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` / `good_job_dequeue_sort_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`・抜けた分の登録し直し）・スレッド数と DB の接続数・ジョブを取り出す順番（scheduled_at） |
+| `good_job_cron_config_test.rb` / `good_job_threads_config_test.rb` / `good_job_dequeue_sort_config_test.rb` | GoodJob の cron（クラスの存在・`Asia/Tokyo`・抜けた分の登録し直し・古い記録の片づけ）・スレッド数と DB の接続数・ジョブを取り出す順番（scheduled_at） |
 | `puma_config_test.rb` | Puma の cluster mode と GoodJob の fork 前後の処理 |
 | `wake_render_workflow_test.rb` | `wake_render.yml` の設定（API と手動でだけ起動・権限なし・打ち切り・起こし続ける時間・429 のときの待ち時間） |
 | `rack_mini_profiler_config_test.rb` | rack-mini-profiler の設定（require の名前が実在する・`initialize!` を呼ぶ） |

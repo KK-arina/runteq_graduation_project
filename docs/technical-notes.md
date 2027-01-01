@@ -4368,7 +4368,7 @@ SDK を更新するときは、`bundle.min.js` と `bundle.min.js.map` を同じ
 <br>
 
 本番で `enable_cron` が有効になっておらず、cron に登録した定期ジョブが1件も実行されていなかった。`config/initializers/good_job.rb` で `enable_cron = Rails.env.production?` とした。<br>
-有効にする前に、cron の設定を確かめるテスト（`good_job_cron_config_test.rb`）を追加したところ、登録していた `GoodJob::CleanupJobsJob` が GoodJob 4 に存在しないクラスだと分かった。GoodJob は600秒ごと、または1000件ごとに自動で古いジョブを掃除するため、登録ごと削除した。<br>
+有効にする前に、cron の設定を確かめるテスト（`good_job_cron_config_test.rb`）を追加したところ、登録していた `GoodJob::CleanupJobsJob` が GoodJob 4 に存在しないクラスだと分かった。古いジョブは GoodJob が自動で掃除するため、登録ごと削除した（掃除の条件は 247）。<br>
 cron の文字列にタイムゾーンを書かないと、Fugit は `config.time_zone`（Tokyo）で読む。UTC に換算して書いていた時刻が、実際には9時間遅れて実行されていた。すべての文字列の最後に `Asia/Tokyo` を付け、JST の時刻のまま書くようにした（例：`"5 4 * * * Asia/Tokyo"`）。<br>
 当時の Neon の接続は PgBouncer（transaction モード）を通っていたため、LISTEN/NOTIFY は使えず、`enable_listen_notify = false` にした。今は直接の接続（233）なので有効にしても動くが、`false` のままにしている。async モードでは、同じプロセスで登録したジョブはそのプロセスがすぐ実行し、ほかのプロセスで登録されたジョブも `poll_interval`（30秒）ごとの確認で拾われるため、通知がなくても遅れない。LISTEN 用の接続を1つ持ち続けずに済む。<br>
 同じ時刻のジョブは `(cron_key, cron_at)` の一意制約で二重に実行されない。アプリが止まっていて実行できなかった時刻の分は、初期値ではあとから実行されない。2026年12月27日から、起きたときに12時間前までさかのぼって登録するようにした（243）。
@@ -4839,3 +4839,15 @@ Active Job は初めからジョブの引数をログに書く（`log_arguments`
 `docker compose exec web ...` でテストや bundle-audit を動かしたあと、http://localhost:3000 につながらなくなった。web のログには、名前が空の `| exited with code 0` のあとに `sending SIGTERM to all processes` が出て、コンテナは `Exited (0)` になっていた。<br>
 コンテナの中では foreman が最初のプロセス（PID 1）になっていた。Linux では、親のいなくなった子プロセスは PID 1 に引き取られる。foreman は子プロセスが1つでも終わると全部を止めるので、exec で動かしたコマンドが残した子プロセスの終わりを、自分のプロセスの終わりと思い違いしていた。名前が空なのは、foreman が知らないプロセスだったため。小さな環境で同じログになることを確かめた。<br>
 `docker-compose.yml` の web に `init: true` を付けると、Docker 付属の docker-init が PID 1 になり、残った子プロセスを片づける。236 の Tailwind の watch（名前が `css.1` で終わる）とは別の原因。本番は foreman を使わないため、影響しない。<br>
+
+<br>
+
+### 247. GoodJob の実行済みの記録が、24時間を過ぎても残っていた（cleanup_interval_seconds）
+
+<br>
+
+`cleanup_preserved_jobs_before_seconds_ago` を24時間にしていたのに、`/good_job` の Jobs に5日前の記録が残っていた。<br>
+GoodJob 4.24.3 のコード（`scheduler.rb` の `task_observer` と `cleanup_tracker.rb`）では、片づけるかを決めるのは、ジョブを1件動かし終えたときだけ。初期値では、さらに起動（または前の片づけ）から10分より長くたっているか、1,000件より多く動かしたことが条件になる。HabitFlow は、起きてから10分以内に夜のジョブが終わって眠ることが多く、条件がそろいにくかった。<br>
+`config.good_job.cleanup_interval_seconds = -1` にして、ジョブを1件動かすたびに片づけるようにした。ジョブは1日に数件なので、負荷は小さい。記録は24時間残るので、二重の登録を防ぐ仕組み（243）には影響しない。<br>
+記録にはジョブの引数が入り、パスワードリセットのメールでは生のトークンも含まれる（242）。トークンの期限は24時間なので悪用はできないが、要らない記録は早く消えるほうがよい。<br>
+`good_job_cron_config_test.rb` で、起きてすぐにジョブを1件動かしたときでも片づけることを確かめる（直す前に失敗することを確認）。<br>

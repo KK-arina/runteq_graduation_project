@@ -79,6 +79,19 @@ class GoodJobCronConfigTest < ActiveSupport::TestCase
     assert_operator period.to_i, :<, GOOD_JOB_CONFIG.cleanup_preserved_jobs_before_seconds_ago
   end
 
+  test "ジョブを1件動かすたびに、古い記録を片づける" do
+    # CleanupTracker … GoodJob が「今、片づけるか」を決めるために使うクラス。
+    # 起きてすぐにジョブを1件動かしたときでも、片づけると判断することを確かめる
+    config = GoodJob.configuration
+    tracker = GoodJob::CleanupTracker.new(
+      cleanup_interval_seconds: config.cleanup_interval_seconds,
+      cleanup_interval_jobs: config.cleanup_interval_jobs
+    )
+    tracker.increment
+
+    assert tracker.cleanup?, "起動してすぐのジョブのあとに、古い記録が片づきません。"
+  end
+
   test "LISTEN/NOTIFY を無効にしている" do
     assert_equal false, GOOD_JOB_CONFIG.enable_listen_notify
   end

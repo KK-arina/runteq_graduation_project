@@ -120,6 +120,14 @@ Rails.application.configure do
   # ============================================================================
   config.good_job.cleanup_preserved_jobs_before_seconds_ago = 86_400
 
+  # 【片づけを、ジョブを動かすたびに行う理由（2027-01 追加）】
+  #   GoodJob が古い記録を片づけるかを決めるのは、ジョブを1件動かし終えたときだけ。
+  #   初期値では、さらに「起動（または前の片づけ）から10分より長くたっていること」が条件になる。
+  #   HabitFlow は、起きてから10分以内に夜のジョブが終わって眠ることが多く、
+  #   条件がそろわないため、24時間を過ぎた記録が何日も残っていた。
+  #   -1 にすると、ジョブを1件動かすたびに片づける。ジョブは1日に数件なので、負荷は小さい。
+  config.good_job.cleanup_interval_seconds = -1
+
   # ============================================================================
   # Issue #I-5: GoodJob スレッド内システムエラーの Sentry 連携
   # ============================================================================
@@ -217,8 +225,8 @@ Rails.application.configure do
     # 以前は class: "GoodJob::CleanupJobsJob" を毎日 JST 03:00 に登録していたが、
     # GoodJob 4.19.2 にこのクラスは無く、実行すると NameError になる
     # （enable_cron が無効だったため、これまでエラーが表に出ていなかった）。
-    # GoodJob は、ジョブを実行するスケジューラが一定間隔（cleanup_interval_seconds）ごとに、
-    # 上の cleanup_preserved_jobs_before_seconds_ago（24 時間）より古い完了済みジョブを
+    # 上の cleanup_interval_seconds = -1 で、GoodJob がジョブを1件動かすたびに、
+    # cleanup_preserved_jobs_before_seconds_ago（24 時間）より古い完了済みジョブを
     # 自動で削除する。そのため、cron で片付けのジョブを登録する必要は無い。
 
     # --------------------------------------------------------------------------
