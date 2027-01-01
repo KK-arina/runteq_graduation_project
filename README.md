@@ -300,6 +300,7 @@ flowchart LR
 | 画面の自動更新（WebSocket）の接続にログインを必要にする・署名つきの名前をログに書かない | 2026-12-29 | fix/action-cable-auth |
 | テストのあとに開発環境の web が止まる不具合の修正（docker-compose の `init: true`） | 2026-12-29 | fix/action-cable-auth |
 | GoodJob の実行済みの記録が、24時間を過ぎても残る不具合の修正（ジョブを動かすたびに片づける） | 2027-01-01 | fix/good-job-cleanup |
+| msgpack 1.8.8 への更新（JRuby だけが対象の脆弱性。HabitFlow への影響はない） | 2027-01-01 | chore/msgpack-1-8-8 |
 | Gemini のモデルを gemini-3.5-flash-lite に変更（gemini-2.5-flash の自動転送への対応）・temperature を送らない・`GEMINI_MODEL` で変更可能に | 2026-12-08 | fix/gemini-model |
 
 <br>

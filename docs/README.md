@@ -119,3 +119,4 @@
 | 2026-12-29 | テストのあとに開発環境の web が止まる件を technical-notes（246）に追記。README の改善の一覧を更新 |
 | 2026-12-30 | 夜の起動が `HTTP 429` で断られたときの結果（抜けた cron が自動で登録された）を technical-notes（243）・operations に追記 |
 | 2027-01-01 | GoodJob の古い記録が残っていた件を technical-notes（247）に追記。README のテスト件数・改善の一覧・テストの一覧を更新 |
+| 2027-01-01 | msgpack 1.8.8 への更新を README・features に反映 |
