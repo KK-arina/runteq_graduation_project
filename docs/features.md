@@ -7268,6 +7268,7 @@ CSRF の検証は残したまま、元の画面に戻して「もう一度ログ
 | `faraday` / `resend` / `csv` | 2.17.0 / 1.25.0 / 3.4.0 に更新 | — |
 | `tailwindcss-rails` / `debug` | 4.7.1 / 1.13.3 に更新 | — |
 | `nokogiri` | 1.20.0 に更新（閉じていないタグの多い HTML で、メモリを使いすぎる脆弱性 GHSA-gqcm-cgjr-rj43）。振り返りの画面の `simple_format` が、内部でこの解析を使うため対象 | — |
+| `msgpack` | 1.8.8 に更新（bootsnap が使う）。GHSA-9jqc-mfr7-47f3 など3件の脆弱性は JRuby だけが対象で、HabitFlow（CRuby）への影響はない | — |
 | `sentry-ruby` / `sentry-rails` | 7.3.0 に更新（メジャーの更新）。`data_collection` で個人の情報を集めず、Logs には送らない | technical-notes の 241 |
 | `sentry-ruby` / `sentry-rails` | 6.7.0 に更新 | technical-notes の 232 |
 
